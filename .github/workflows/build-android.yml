@@ -1,0 +1,81 @@
+name: Build Android APK
+
+# APK dibangun di GitHub Actions (ubuntu-latest) karena build Gradle
+# tidak muat di RAM HP developer (aturan proyek: jangan build APK di HP).
+# Hasil: artifact "parkour-fps-debug-apk" berisi app-debug.apk (debug-signed, sideload).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      # Capacitor 7 membutuhkan JDK 21 (bukan 17).
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+
+      # compileSdk Capacitor 7 = 35, harus sama dengan android/variables.gradle.
+      - name: Install Android SDK 35
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Generate proyek Android bila belum ada
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+
+      - name: Sync Capacitor ke Android
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: parkour-fps-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Unggah APK ke Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="apk-$(date -u +%Y%m%d%H%M%S)"
+          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk --title "Parkour FPS APK $TAG" --notes "Debug APK dari GitHub Actions. Install: izinkan install dari sumber tidak dikenal, lalu buka file APK." --target "$GITHUB_SHA"
