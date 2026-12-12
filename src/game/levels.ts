@@ -1,0 +1,150 @@
+export interface MoverConfig {
+  name: string;
+  /** Axis in Three.js coords: 'x' lateral, 'y' vertical, 'z' course depth. */
+  axis: 'x' | 'y' | 'z';
+  /** Half-amplitude of travel in metres. */
+  distance: number;
+  /** Angular speed rad/s (max platform speed = distance * speed). */
+  speed: number;
+  phase: number;
+}
+
+export interface LaserConfig {
+  period: number;
+  onTime: number;
+  phase: number;
+}
+
+export interface LevelConfig {
+  id: string;
+  name: string;
+  sub: string;
+  glb: string;
+  /** Par time in seconds for 2 stars; 3 stars at 0.7x par. */
+  parTime: number;
+  /** Accent colour for level-select cards / UI. */
+  accent: string;
+  movers: MoverConfig[];
+  jumpPads: Record<string, number>;
+  boostPads: Record<string, { speed: number; dir: [number, number, number] }>;
+  hazards: Record<string, { speed: number }>;
+  /** Gravity scale inside named trigger volumes (lowgrav_*). */
+  lowGrav?: Record<string, number>;
+  /** Timed laser gates (laser_*). */
+  lasers?: Record<string, LaserConfig>;
+}
+
+const FWD: [number, number, number] = [0, 0, -1]; // course forward in Three.js coords
+
+export const LEVELS: LevelConfig[] = [
+  {
+    id: 'l1',
+    name: 'Rooftop Run',
+    sub: 'Dasar: lompat, double jump, wall-run pertama',
+    glb: 'level1.glb',
+    parTime: 75,
+    accent: '#ff6a1a',
+    movers: [],
+    jumpPads: { jumppad_1: 10.5 },
+    boostPads: { boost_1: { speed: 12, dir: FWD } },
+    hazards: {},
+  },
+  {
+    id: 'l2',
+    name: 'Wall City',
+    sub: 'Wall-run panjang, ferry, launch pad, hazard berputar',
+    glb: 'level2.glb',
+    parTime: 95,
+    accent: '#ffb03a',
+    movers: [{ name: 'mover_1', axis: 'z', distance: 4, speed: 0.55, phase: 0 }],
+    jumpPads: { jumppad_1: 11.5 },
+    boostPads: { boost_1: { speed: 12, dir: FWD } },
+    hazards: { hazard_1: { speed: 1.4 } },
+  },
+  {
+    id: 'l3',
+    name: 'Sky Tower',
+    sub: 'Launch tower, shaft wall-jump, lift, boost corridor',
+    glb: 'level3.glb',
+    parTime: 115,
+    accent: '#b18cff',
+    movers: [{ name: 'mover_1', axis: 'y', distance: 2.6, speed: 0.55, phase: 0 }],
+    jumpPads: { jumppad_1: 13 },
+    boostPads: {
+      boost_1: { speed: 12, dir: FWD },
+      boost_2: { speed: 14, dir: FWD },
+    },
+    hazards: { hazard_1: { speed: 1.8 } },
+  },
+  {
+    id: 'l4',
+    name: 'Ferry Convoy',
+    sub: 'Timing naik feri silang dan lift, lompat antar platform',
+    glb: 'level4.glb',
+    parTime: 100,
+    accent: '#ffd23a',
+    movers: [
+      { name: 'mover_1', axis: 'z', distance: 3.5, speed: 0.5, phase: 0 },
+      { name: 'mover_2', axis: 'x', distance: 3.5, speed: 0.45, phase: 1.2 },
+      { name: 'mover_3', axis: 'y', distance: 1.4, speed: 0.5, phase: 0 },
+    ],
+    jumpPads: {},
+    boostPads: {},
+    hazards: {},
+  },
+  {
+    id: 'l5',
+    name: 'Boost Rush',
+    sub: 'Level kecepatan: rantai boost, gap jauh seimbang laju',
+    glb: 'level5.glb',
+    parTime: 85,
+    accent: '#35e0ff',
+    movers: [],
+    jumpPads: {},
+    boostPads: {
+      boost_1: { speed: 12, dir: FWD },
+      boost_2: { speed: 16, dir: FWD },
+      boost_3: { speed: 16, dir: FWD },
+      boost_4: { speed: 15, dir: FWD },
+    },
+    hazards: {},
+  },
+  {
+    id: 'l6',
+    name: 'Moon Bounce',
+    sub: 'Zona gravitasi rendah dan spring pad, melayang jauh',
+    glb: 'level6.glb',
+    parTime: 105,
+    accent: '#7dffb0',
+    movers: [],
+    jumpPads: { jumppad_1: 7, jumppad_2: 12 },
+    boostPads: {},
+    hazards: {},
+    lowGrav: { lowgrav_1: 0.35, lowgrav_2: 0.45 },
+  },
+  {
+    id: 'l7',
+    name: 'Hazard Clock',
+    sub: 'Timing murni: sweeper, gerbang laser, platform runtuh',
+    glb: 'level7.glb',
+    parTime: 110,
+    accent: '#ff4d6d',
+    movers: [],
+    jumpPads: {},
+    boostPads: {},
+    hazards: {
+      hazard_1: { speed: 1.1 },
+      hazard_2: { speed: 2.2 },
+    },
+    lasers: {
+      laser_1: { period: 2.4, onTime: 1.5, phase: 0 },
+      laser_2: { period: 2.4, onTime: 1.5, phase: 1.2 },
+    },
+  },
+];
+
+export function starsForTime(level: LevelConfig, timeSec: number): number {
+  if (timeSec <= level.parTime * 0.7) return 3;
+  if (timeSec <= level.parTime) return 2;
+  return 1;
+}
