@@ -1,0 +1,9 @@
+{
+  "name": "Parkour FPS",
+  "short_name": "Parkour FPS",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#10151f",
+  "theme_color": "#10151f"
+}
