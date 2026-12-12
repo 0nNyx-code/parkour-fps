@@ -1,0 +1,23 @@
+{
+  "name": "parkour-fps",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "cap:sync": "npm run build && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "three": "*"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@types/three": "*",
+    "typescript": "^5.8.0",
+    "vite": "^6.3.0"
+  }
+}
