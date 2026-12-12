@@ -1,0 +1,600 @@
+import * as THREE from 'three';
+import { loadLevel, disposeLevel } from './game/Level';
+import type { LevelData } from './game/Level';
+import { PlayerController } from './game/PlayerController';
+import { Input } from './game/Input';
+import { Viewmodel } from './game/Viewmodel';
+import type { VmState } from './game/Viewmodel';
+import { Legs } from './game/Legs';
+import type { LegsState } from './game/Legs';
+import { Sfx } from './game/Sfx';
+import { LEVELS, starsForTime } from './game/levels';
+import { loadSave, writeSave } from './game/progress';
+import type { Settings } from './game/progress';
+import { Hud, formatTime } from './ui/Hud';
+import { Screens } from './ui/Screens';
+import './style.css';
+
+type FlowState = 'menu' | 'playing' | 'paused' | 'complete';
+
+const container = document.getElementById('scene')!;
+const hud = new Hud();
+const input = new Input();
+const sfx = new Sfx();
+const save = loadSave();
+document.body.classList.toggle('is-touch', input.isTouch);
+
+const renderer = (() => {
+  try {
+    return new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+  } catch (err) {
+    const sub = document.getElementById('menu-sub');
+    if (sub) {
+      sub.textContent =
+        'Browser ini tidak mendukung WebGL — coba Chrome terbaru ya.';
+    }
+    console.error('[Parkour FPS] WebGL tidak tersedia:', err);
+    throw err;
+  }
+})();
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.autoClear = false;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fb8dd);
+scene.fog = new THREE.Fog(0xa8c6e0, 70, 230);
+
+const camera = new THREE.PerspectiveCamera(
+  75,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  400,
+);
+camera.position.set(0, 4, 6);
+camera.lookAt(0, 1, -10);
+
+scene.add(new THREE.HemisphereLight(0xdfeaff, 0x4a5a3a, 0.95));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -20;
+sun.shadow.camera.right = 20;
+sun.shadow.camera.top = 20;
+sun.shadow.camera.bottom = -20;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 90;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+scene.add(sun.target);
+
+const viewmodel = new Viewmodel();
+const legs = new Legs(scene);
+
+let player: PlayerController | null = null;
+let levelData: LevelData | null = null;
+let levelIndex = 0;
+let state: FlowState = 'menu';
+let levelTime = 0;
+let elapsed = 0;
+let gemsCollected = 0;
+let invulnT = 0;
+let footstepAcc = 0;
+
+const _pb = new THREE.Box3();
+const _pc = new THREE.Vector3();
+
+function applySettings(s: Settings): void {
+  Object.assign(save.settings, s);
+  writeSave(save);
+  sfx.setVolume(s.volume);
+  sfx.setMuted(s.muted);
+  if (player) {
+    player.sensMul = s.sens;
+    player.invertY = s.invertY;
+  }
+  input.sprintMode = s.sprintMode;
+  document.body.classList.toggle('pad-mode', s.sprintMode === 'pad');
+  const high = s.quality === 'high';
+  renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
+  sun.castShadow = high;
+}
+
+const screens = new Screens(save, {
+  onPlayLevel: (i) => {
+    void startPlay(i);
+  },
+  onResume: () => resumeGame(),
+  onRestartLevel: () => {
+    void restartLevel();
+  },
+  onQuitToMenu: () => quitToMenu(),
+  onSettings: (s) => applySettings(s),
+  onResetProgress: () => {
+    save.progress = {
+      unlockedMax: 0,
+      best: {},
+      stars: {},
+      gems: {},
+      lastLevel: 0,
+    };
+    writeSave(save);
+    screens.refreshMenu();
+    hud.showMessage('Progres direset. Semangat dari Level 1 lagi!');
+  },
+});
+
+input.attach(renderer.domElement);
+input.onLockChange = (locked) => {
+  if (input.isTouch) return;
+  if (locked && state === 'paused') {
+    state = 'playing';
+    screens.show(null);
+  } else if (!locked && state === 'playing') {
+    pauseGame();
+  }
+};
+hud.onPauseClick(() => {
+  if (state === 'playing') pauseGame();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'playing') pauseGame();
+});
+
+function pauseGame(): void {
+  if (state !== 'playing') return;
+  state = 'paused';
+  screens.show('pause');
+  sfx.setWind(0);
+}
+
+function resumeGame(): void {
+  if (state !== 'paused') return;
+  sfx.init();
+  if (input.isTouch) {
+    state = 'playing';
+    screens.show(null);
+  } else {
+    input.requestLock();
+  }
+}
+
+function quitToMenu(): void {
+  state = 'menu';
+  if (document.pointerLockElement) document.exitPointerLock();
+  player?.resetToSpawn();
+  sfx.setWind(0);
+  screens.show('menu');
+}
+
+async function loadLevelIndex(index: number): Promise<boolean> {
+  const cfg = LEVELS[index] ?? LEVELS[0];
+  try {
+    if (levelData) {
+      scene.remove(levelData.root);
+      disposeLevel(levelData.root);
+      levelData = null;
+      player = null;
+    }
+    const data = await loadLevel(scene, cfg);
+    levelData = data;
+    levelIndex = index;
+    levelTime = 0;
+    elapsed = 0;
+    gemsCollected = 0;
+    invulnT = 0;
+    footstepAcc = 0;
+
+    player = new PlayerController(data);
+    player.sensMul = save.settings.sens;
+    player.invertY = save.settings.invertY;
+    player.onCheckpoint = (name) => {
+      hud.setCheckpoint(name);
+      if (name !== 'cp_0') {
+        sfx.checkpoint();
+        hud.showMessage('Checkpoint!');
+      }
+    };
+    player.onFinish = () => completeLevel();
+    player.onJump = () => sfx.jump();
+    player.onDoubleJump = () => sfx.doubleJump();
+    player.onWallJump = () => sfx.doubleJump();
+    player.onLand = (impact) => {
+      sfx.land(impact);
+      viewmodel.onLand(impact);
+    };
+
+    save.progress.lastLevel = index;
+    writeSave(save);
+    hud.setLevel(`Level ${index + 1} — ${cfg.name}`);
+    hud.setGems(0, data.totalOrbs);
+    hud.setCheckpoint('cp_0');
+    hud.setTime(0);
+    hud.setSpeed(0);
+    hud.setState('');
+    player.applyCamera(camera);
+    return true;
+  } catch (err) {
+    console.error('[Parkour FPS] gagal memuat level:', err);
+    return false;
+  }
+}
+
+async function startPlay(index: number): Promise<void> {
+  sfx.init();
+  const ok = await loadLevelIndex(index);
+  if (!ok || !player) {
+    screens.show('menu');
+    const sub = document.getElementById('menu-sub');
+    if (sub) sub.textContent = 'Gagal memuat level — coba lagi ya.';
+    return;
+  }
+  state = 'playing';
+  screens.show(null);
+  if (!input.isTouch) input.requestLock();
+}
+
+async function restartLevel(): Promise<void> {
+  sfx.init();
+  const ok = await loadLevelIndex(levelIndex);
+  if (!ok || !player) {
+    screens.show('menu');
+    return;
+  }
+  state = 'playing';
+  screens.show(null);
+  if (!input.isTouch) input.requestLock();
+}
+
+function completeLevel(): void {
+  if (!levelData) return;
+  const cfg = LEVELS[levelIndex];
+  const t = elapsed;
+  const prevBest = save.progress.best[cfg.id];
+  const isNewBest = prevBest === undefined || t < prevBest;
+  const best = isNewBest ? t : prevBest;
+  save.progress.best[cfg.id] = best;
+  save.progress.stars[cfg.id] = Math.max(
+    save.progress.stars[cfg.id] ?? 0,
+    starsForTime(cfg, t),
+  );
+  save.progress.gems[cfg.id] = Math.max(
+    save.progress.gems[cfg.id] ?? 0,
+    gemsCollected,
+  );
+  save.progress.unlockedMax = Math.min(
+    LEVELS.length - 1,
+    Math.max(save.progress.unlockedMax, levelIndex + 1),
+  );
+  save.progress.lastLevel = Math.min(LEVELS.length - 1, levelIndex + 1);
+  writeSave(save);
+
+  state = 'complete';
+  sfx.finish();
+  sfx.setWind(0);
+  if (document.pointerLockElement) document.exitPointerLock();
+  screens.showComplete({
+    levelIndex,
+    time: t,
+    best: prevBest ?? t,
+    isNewBest,
+    gems: gemsCollected,
+    totalOrbs: levelData.totalOrbs,
+  });
+}
+
+function updateMovers(): void {
+  if (!levelData) return;
+  for (const m of levelData.movers) {
+    const offset =
+      Math.sin(levelTime * m.cfg.speed + m.cfg.phase) * m.cfg.distance;
+    const d = offset - m.prevOffset;
+    m.prevOffset = offset;
+    const ax = m.cfg.axis === 'x' ? d : 0;
+    const ay = m.cfg.axis === 'y' ? d : 0;
+    const az = m.cfg.axis === 'z' ? d : 0;
+    m.delta.set(ax, ay, az);
+    m.mesh.position.set(
+      m.basePos.x + (m.cfg.axis === 'x' ? offset : 0),
+      m.basePos.y + ay + (m.cfg.axis === 'y' ? offset - d : 0),
+      m.basePos.z + (m.cfg.axis === 'z' ? offset : 0),
+    );
+    // Direct absolute placement (base + full offset on the mover axis):
+    m.mesh.position.copy(m.basePos);
+    if (m.cfg.axis === 'x') m.mesh.position.x += offset;
+    else if (m.cfg.axis === 'y') m.mesh.position.y += offset;
+    else m.mesh.position.z += offset;
+    m.box.copy(m.baseBox);
+    if (m.cfg.axis === 'x') {
+      m.box.min.x += offset;
+      m.box.max.x += offset;
+    } else if (m.cfg.axis === 'y') {
+      m.box.min.y += offset;
+      m.box.max.y += offset;
+    } else {
+      m.box.min.z += offset;
+      m.box.max.z += offset;
+    }
+    // Carry a standing player by this frame's platform delta.
+    if (player && player.grounded && player.standingOnName === m.name) {
+      player.feet.add(m.delta);
+    }
+  }
+}
+
+function hitHazard(message: string): void {
+  if (!player) return;
+  sfx.hit();
+  player.respawn();
+  invulnT = 0.9;
+  hud.showMessage(message, 1400);
+  viewmodel.onLand(0.5);
+}
+
+function updateZonesLasersCrumbles(dt: number): void {
+  if (!player || !levelData) return;
+
+  // Low-gravity zones: smooth gravityScale toward the zone containing the player.
+  let targetScale = 1;
+  for (const zone of levelData.gravityZones) {
+    if (zone.box.containsPoint(_pc)) {
+      targetScale = zone.scale;
+      break;
+    }
+  }
+  player.gravityScale +=
+    (targetScale - player.gravityScale) * Math.min(1, dt * 6);
+
+  // Timed laser gates.
+  for (const laser of levelData.lasers) {
+    const { period, onTime, phase } = laser.cfg;
+    const phaseT = (levelTime + phase) % period;
+    const isOn = phaseT < onTime;
+    const warn = !isOn && phaseT >= period - 0.3;
+    if (isOn) {
+      laser.mesh.visible = true;
+      laser.material.opacity = 1;
+      laser.material.emissiveIntensity = 2.2;
+    } else if (warn) {
+      const blink = Math.floor(levelTime * 12) % 2 === 0;
+      laser.mesh.visible = blink;
+      laser.material.opacity = 0.9;
+      laser.material.emissiveIntensity = blink ? 0.7 : 2.0;
+    } else {
+      laser.mesh.visible = false;
+    }
+    if (
+      isOn &&
+      invulnT <= 0 &&
+      _pb.intersectsBox(laser.box)
+    ) {
+      hitHazard('Kena laser! Balik ke checkpoint…');
+      break;
+    }
+  }
+
+  // Crumbling platforms.
+  for (const c of levelData.crumbles) {
+    if (c.state === 'idle') {
+      if (player.standingOnName === c.name) {
+        c.state = 'warn';
+        c.timer = 0.6;
+      }
+    } else if (c.state === 'warn') {
+      c.timer -= dt;
+      c.mesh.position.x = c.basePos.x + Math.sin(levelTime * 60) * 0.015;
+      c.mesh.position.y = c.basePos.y - Math.max(0, 0.6 - c.timer) * 0.06;
+      if (c.timer <= 0) {
+        c.state = 'falling';
+        c.fallVel = 0;
+        c.box.makeEmpty();
+      }
+    } else if (c.state === 'falling') {
+      c.fallVel += 14 * dt;
+      c.mesh.position.y -= c.fallVel * dt;
+      const dropped = c.basePos.y - c.mesh.position.y;
+      c.material.opacity = Math.max(0, 1 - dropped * 0.18);
+      if (dropped > 2.2) {
+        c.state = 'hidden';
+        c.timer = 1.2;
+        c.mesh.visible = false;
+      }
+    } else {
+      c.timer -= dt;
+      if (c.timer <= 0) {
+        c.state = 'idle';
+        c.mesh.visible = true;
+        c.mesh.position.copy(c.basePos);
+        c.material.opacity = 1;
+        c.box.copy(c.baseBox);
+      }
+    }
+  }
+}
+
+function checkTriggers(dt: number): void {
+  if (!player || !levelData) return;
+  invulnT = Math.max(0, invulnT - dt);
+  player.getBox(_pb);
+  _pc.set(player.feet.x, player.feet.y + player.heightNow / 2, player.feet.z);
+  const cfg = LEVELS[levelIndex];
+
+  for (const pad of levelData.jumpPads) {
+    const power = cfg.jumpPads[pad.name];
+    if (!power || levelTime < pad.cooldownUntil) continue;
+    if (
+      _pb.intersectsBox(pad.box) &&
+      player.vel.y <= 2.5 &&
+      player.feet.y >= pad.box.min.y - 0.35
+    ) {
+      player.applyJumpPad(power);
+      pad.cooldownUntil = levelTime + 0.6;
+      sfx.jumpPad();
+    }
+  }
+  for (const pad of levelData.boostPads) {
+    const boost = cfg.boostPads[pad.name];
+    if (!boost || levelTime < pad.cooldownUntil) continue;
+    if (_pb.intersectsBox(pad.box)) {
+      player.applyBoost(boost.dir[0], boost.dir[2], boost.speed);
+      pad.cooldownUntil = levelTime + 0.8;
+      sfx.boost();
+    }
+  }
+  for (const orb of levelData.pickups) {
+    orb.mesh.position.y =
+      orb.basePos.y + Math.sin(levelTime * 2.2 + orb.phase) * 0.12;
+    if (orb.collected) continue;
+    const cy =
+      orb.center.y + Math.sin(levelTime * 2.2 + orb.phase) * 0.12;
+    const dx = _pc.x - orb.center.x;
+    const dy = _pc.y - cy;
+    const dz = _pc.z - orb.center.z;
+    if (dx * dx + dy * dy + dz * dz < 0.9 * 0.9) {
+      orb.collected = true;
+      orb.mesh.visible = false;
+      gemsCollected++;
+      hud.setGems(gemsCollected, levelData.totalOrbs);
+      sfx.pickup();
+    }
+  }
+  if (invulnT <= 0) {
+    for (const hz of levelData.hazards) {
+      const angle = levelTime * hz.speed;
+      const dx = _pc.x - hz.pivot.x;
+      const dz = _pc.z - hz.pivot.z;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      if (
+        Math.abs(lx) <= hz.half.x + 0.35 &&
+        Math.abs(lz) <= hz.half.z + 0.35 &&
+        Math.abs(_pc.y - hz.pivot.y) <= hz.half.y + player.heightNow / 2
+      ) {
+        hitHazard('Kena hazard! Balik ke checkpoint…');
+        break;
+      }
+    }
+  }
+}
+
+const clock = new THREE.Clock();
+function animate(): void {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (state === 'playing' && player && levelData) {
+    levelTime += dt;
+    updateMovers();
+    for (const hz of levelData.hazards) {
+      hz.group.rotation.y = levelTime * hz.speed;
+    }
+    player.update(dt, input);
+    if (state === 'playing') {
+      checkTriggers(dt);
+      updateZonesLasersCrumbles(dt);
+      if (!player.finished) elapsed += dt;
+      hud.setTime(elapsed);
+      hud.setSpeed(player.speed);
+      hud.setState(player.stateLabel);
+      if (player.grounded && player.speed > 2) {
+        footstepAcc += player.speed * dt;
+        if (footstepAcc > 2.4) {
+          footstepAcc = 0;
+          sfx.footstep();
+        }
+      }
+      sfx.setWind(player.speed);
+    }
+    sun.position.set(
+      player.feet.x + 14,
+      player.feet.y + 26,
+      player.feet.z + 8,
+    );
+    sun.target.position.copy(player.feet);
+    sun.target.updateMatrixWorld();
+  }
+
+  if (player) {
+    if (state === 'menu') {
+      // Slow drift so the menu backdrop feels alive.
+      player.yaw = Math.sin(clock.elapsedTime * 0.12) * 0.18;
+      player.pitch = -0.04;
+    }
+    player.applyCamera(camera);
+    const playing = state === 'playing';
+    const vmState: VmState = {
+      speed: playing ? player.speed : 0,
+      grounded: playing ? player.grounded : true,
+      velY: player.vel.y,
+      wallRunning: playing ? player.isWallRunning : false,
+      wallSliding: playing ? player.isWallSliding : false,
+      wallSide: player.wallSide,
+      sliding: playing ? player.isSliding : false,
+      crouching: playing ? player.isCrouching : false,
+      runPhase: player.runPhase,
+      doubleFlashT: player.doubleFlashT,
+      yaw: player.yaw,
+      pitch: player.pitch,
+    };
+    viewmodel.update(dt, vmState);
+    const legsState: LegsState = {
+      feet: player.feet,
+      yaw: player.yaw,
+      pitch: player.pitch,
+      speed: playing ? player.speed : 0,
+      grounded: playing ? player.grounded : true,
+      velY: player.vel.y,
+      wallRunning: playing ? player.isWallRunning : false,
+      wallSliding: playing ? player.isWallSliding : false,
+      wallSide: player.wallSide,
+      sliding: playing ? player.isSliding : false,
+      crouching: playing ? player.isCrouching : false,
+      runPhase: player.runPhase,
+    };
+    legs.update(dt, legsState);
+  }
+
+  renderer.clear();
+  renderer.render(scene, camera);
+  viewmodel.render(renderer, camera);
+}
+
+applySettings(save.settings);
+void (async () => {
+  const ok = await loadLevelIndex(save.progress.lastLevel);
+  if (!ok) {
+    const sub = document.getElementById('menu-sub');
+    if (sub) sub.textContent = 'Gagal memuat level — reload halaman ya.';
+  }
+  screens.show('menu');
+  // Dev/QA affordance: ?autoplay&level=1 jumps straight into a level
+  // (used for headless screenshots; harmless in production).
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('autoplay')) {
+    const parsed = Number.parseInt(params.get('level') ?? '', 10);
+    const target = Number.isNaN(parsed)
+      ? save.progress.lastLevel
+      : Math.max(0, Math.min(LEVELS.length - 1, parsed));
+    void startPlay(target);
+  }
+})();
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Keep formatTime referenced for downstream tooling parity.
+void formatTime;
