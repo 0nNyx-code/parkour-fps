@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#10151f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23ff6a1a'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EP%3C/text%3E%3C/svg%3E" />
+    <title>Parkour FPS — lompat, double jump, wall-run</title>
+  </head>
+  <body>
+    <div id="scene"></div>
+
+    <div id="hud">
+      <div id="hud-top">
+        <div id="hud-time">0:00.0</div>
+        <div id="hud-level">Level 1</div>
+        <div id="hud-right">
+          <div id="hud-gems">💎 0/6</div>
+          <div id="hud-cp">Checkpoint: start</div>
+        </div>
+      </div>
+      <div id="hud-msg"></div>
+      <div id="crosshair"></div>
+      <div id="hud-state"></div>
+      <div id="hud-speed">0.0 m/s</div>
+      <div id="hud-speedbar"><div id="hud-speedbar-fill"></div></div>
+      <button id="btn-pause" type="button" aria-label="Jeda">⏸</button>
+      <div id="hint-pc" class="hint">WASD lari · Space lompat ×2 / wall-jump · Shift sprint · C turun/slide · R respawn · Esc jeda</div>
+      <div id="hint-touch" class="hint">Joystick kiri lari · geser kanan buat lihat · LOMPAT 2× = double jump · tempel dinding oranye = wall-run</div>
+    </div>
+
+    <div id="touch-ui">
+      <div id="joy-zone">
+        <div id="joy-base"><div id="joy-knob"></div></div>
+      </div>
+      <div id="btns">
+        <button id="btn-run" type="button">LARI</button>
+        <button id="btn-down" type="button">TURUN</button>
+        <button id="btn-jump" type="button">LOMPAT</button>
+      </div>
+    </div>
+
+    <!-- Main menu -->
+    <div id="screen-menu" class="screen active">
+      <div class="panel">
+        <h1 class="logo">PARKOUR <span>FPS</span></h1>
+        <p class="sub" id="menu-sub">Lompat · double jump · wall-run di dinding oranye · slide turun · sampai finish!</p>
+        <button id="btn-play" class="btn btn-primary" type="button">▶ MAIN</button>
+        <button id="btn-levels" class="btn btn-ghost" type="button">🗺 Pilih Level</button>
+        <div class="btn-row">
+          <button id="btn-settings-menu" class="btn btn-ghost btn-small" type="button">⚙ Pengaturan</button>
+          <button id="btn-help-menu" class="btn btn-ghost btn-small" type="button">❓ Cara Main</button>
+          <button id="btn-mute-menu" class="btn btn-ghost btn-small" type="button">🔊 Suara</button>
+        </div>
+        <p class="foot-note">7 level unik · tangan + kaki beranimasi · level dibangun pakai Sculta · APK via cloud CI</p>
+      </div>
+    </div>
+
+    <!-- Level select -->
+    <div id="screen-levels" class="screen">
+      <div class="panel">
+        <h2>Pilih Level</h2>
+        <div id="level-grid"></div>
+        <button id="btn-levels-back" class="btn btn-ghost" type="button">← Kembali</button>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div id="screen-settings" class="screen">
+      <div class="panel">
+        <h2>Pengaturan</h2>
+        <div class="set-row">
+          <label for="set-sens">Sensitivitas lihat</label>
+          <input id="set-sens" type="range" min="0.4" max="2.2" step="0.05" />
+          <span id="set-sens-val" class="set-val">x1.00</span>
+        </div>
+        <div class="set-row">
+          <label for="set-vol">Volume</label>
+          <input id="set-vol" type="range" min="0" max="100" step="5" />
+          <span id="set-vol-val" class="set-val">90%</span>
+        </div>
+        <label class="set-row set-check">
+          <span>Suara</span>
+          <input id="set-sound" type="checkbox" checked />
+        </label>
+        <label class="set-row set-check">
+          <span>Balik arah Y (invert)</span>
+          <input id="set-invert" type="checkbox" />
+        </label>
+        <div class="set-row">
+          <label for="set-quality">Kualitas grafis</label>
+          <select id="set-quality">
+            <option value="high">Tinggi</option>
+            <option value="low">Rendah (hemat baterai)</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <label for="set-sprint-mode">Mode Lari (HP)</label>
+          <select id="set-sprint-mode">
+            <option value="stick">Bulatan — joystick penuh = sprint</option>
+            <option value="pad">Tombol Pad — tombol LARI khusus</option>
+          </select>
+        </div>
+        <button id="btn-reset" class="btn btn-danger" type="button">Reset semua progres</button>
+        <button id="btn-settings-back" class="btn btn-ghost" type="button">← Kembali</button>
+      </div>
+    </div>
+
+    <!-- Help -->
+    <div id="screen-help" class="screen">
+      <div class="panel">
+        <h2>Cara Main</h2>
+        <div class="controls pc-controls">
+          <div><b>WASD</b> lari</div><div><b>Mouse</b> lihat</div>
+          <div><b>Space ×2</b> double jump</div><div><b>Shift</b> sprint</div>
+          <div><b>Space di dinding</b> wall-jump</div><div><b>C / Ctrl</b> turun &amp; slide</div>
+          <div><b>R</b> respawn</div><div><b>Esc</b> jeda</div>
+        </div>
+        <div class="controls touch-controls">
+          <div>🕹️ Joystick kiri = lari (penuh = sprint)</div>
+          <div>👆 Geser layar kanan = lihat</div>
+          <div>⬆️ LOMPAT 2× = double jump</div>
+          <div>🧱 Tempel dinding oranye sambil lari = wall-run</div>
+          <div>🚀 Pijak pad oranye = jump pad · pad biru = boost</div>
+          <div>💎 Kumpulin orb biru buat skor gems</div>
+        </div>
+        <ul class="tips">
+          <li>Dinding **oranye** = bisa wall-run. Tekan lompat saat di dinding buat pindah dinding.</li>
+          <li>Lepas kecepatan sejajar dinding → meluncur turun pelan di dinding (wall-slide).</li>
+          <li>Tahan TURUN saat sprint = slide. Di dinding, tombol yang sama bikin kamu turun cepat.</li>
+          <li>Hati-hati bar **merah muda** berputar — kena = balik ke checkpoint.</li>
+          <li>Selesaikan level buat buka level berikutnya. Bintang dari kecepatan waktu!</li>
+        </ul>
+        <button id="btn-help-back" class="btn btn-ghost" type="button">← Kembali</button>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div id="screen-pause" class="screen">
+      <div class="panel">
+        <h2>Jeda</h2>
+        <button id="btn-resume" class="btn btn-primary" type="button">▶ Lanjut Main</button>
+        <button id="btn-restart" class="btn btn-ghost" type="button">↻ Ulang Level</button>
+        <button id="btn-pause-settings" class="btn btn-ghost" type="button">⚙ Pengaturan</button>
+        <button id="btn-quit" class="btn btn-ghost" type="button">🏠 Menu Utama</button>
+      </div>
+    </div>
+
+    <!-- Level complete -->
+    <div id="screen-complete" class="screen">
+      <div class="panel">
+        <h2>🎉 FINISH!</h2>
+        <p class="sub" id="complete-level">Level 1 — Rooftop Run</p>
+        <div id="complete-stars">★★☆</div>
+        <div id="complete-time">0:00.0</div>
+        <p class="sub" id="complete-best"></p>
+        <p class="sub" id="complete-gems"></p>
+        <button id="btn-next" class="btn btn-primary" type="button">Level Berikutnya ▶</button>
+        <button id="btn-replay" class="btn btn-ghost" type="button">↻ Main Lagi</button>
+        <button id="btn-complete-levels" class="btn btn-ghost" type="button">🗺 Pilih Level</button>
+        <button id="btn-complete-menu" class="btn btn-ghost" type="button">🏠 Menu Utama</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
