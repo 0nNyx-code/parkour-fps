@@ -55,6 +55,14 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level1.glb',
     parTime: 75,
     accent: '#ff6a1a',
+    decorGlb: [
+      { url: 'decor-sculta/radar.glb', pos: [-11, 0, -36], rotY: 0.7, height: 6.2 },
+      { url: 'decor/streetlight.glb', pos: [10.5, 0, -52], rotY: 0.4, height: 5 },
+      { url: 'decor/tokyo-streetlight.glb', pos: [-12, 0, -30], rotY: 0.5, height: 5 },
+      { url: 'decor/sf-radar-antenna.glb', pos: [-11, 0, -34], rotY: 0.4, height: 8 },
+      { url: 'decor/nature-conifer-tree.glb', pos: [10, 0, -36], rotY: 1.0, height: 8 },
+      { url: 'decor/room-houseplant.glb', pos: [11, 0, -20], rotY: 0.8, height: 1.5 },
+    ],
     sky: 'goldenDawn',
     decor: [
       { kind: 'antenna', pos: [-10, 0, -28], rotY: 0.6 },
@@ -75,7 +83,13 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level2.glb',
     parTime: 95,
     accent: '#ffb03a',
-    decorGlb: [{ url: 'decor/streetlight.glb', pos: [-10.5, 0, -38], rotY: 0.5, height: 5 }],
+    decorGlb: [
+      { url: 'decor/streetlight.glb', pos: [-10.5, 0, -38], rotY: 0.5, height: 5 },
+      { url: 'decor/town-andon-streetlight.glb', pos: [-11, 0, -44], rotY: 0.5, height: 3 },
+      { url: 'decor/tokyo-vehicle-signal.glb', pos: [10.5, 0, -46], rotY: 0.2, height: 4 },
+      { url: 'decor/fantasy-wooden-bench.glb', pos: [9, 0, -50], rotY: 0.0, height: 1.2 },
+      { url: 'decor-sculta/crane.glb', pos: [12, 0, -58], rotY: -0.5, height: 11.9 },
+    ],
     sky: 'redDusk',
     decor: [
       { kind: 'billboard', pos: [11, 0, -52], rotY: -1.35 },
@@ -96,6 +110,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level3.glb',
     parTime: 115,
     accent: '#b18cff',
+    decorGlb: [
+      { url: 'decor-sculta/radar.glb', pos: [-12, 0, -52], rotY: 1.2, height: 6.2 },
+      { url: 'decor-sculta/watertower.glb', pos: [12, 0, -30], rotY: 0.4, height: 10.2 },
+    ],
     sky: 'noonBright',
     decor: [
       { kind: 'antenna', pos: [-11, 0, -40], rotY: 1.1 },
@@ -119,6 +137,7 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level4.glb',
     parTime: 100,
     accent: '#ffd23a',
+    decorGlb: [{ url: 'decor-sculta/crane.glb', pos: [-12, 0, -52], rotY: 0.7, height: 11.9 }],
     sky: 'overcast',
     decor: [
       { kind: 'palm', pos: [-10, 0, -30], rotY: 0.8 },
@@ -143,7 +162,12 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level5.glb',
     parTime: 85,
     accent: '#35e0ff',
-    decorGlb: [{ url: 'decor/convex-mirror.glb', pos: [-8.5, 0, -26], rotY: -0.9, height: 3.1 }],
+    decorGlb: [
+      { url: 'decor/convex-mirror.glb', pos: [-8.5, 0, -26], rotY: -0.9, height: 3.1 },
+      { url: 'decor/cyber-vending-machine.glb', pos: [-10, 0, -30], rotY: 0.3, height: 2.5 },
+      { url: 'decor/building-rooftop-water-tank.glb', pos: [11, 0, -34], rotY: 0.6, height: 5 },
+      { url: 'decor-sculta/watertower.glb', pos: [12, 0, -64], rotY: -0.8, height: 10.2 },
+    ],
     sky: 'neonDusk',
     decor: [
       { kind: 'billboard', pos: [-11, 0, -48], rotY: 1.4 },
@@ -169,6 +193,7 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level6.glb',
     parTime: 105,
     accent: '#7dffb0',
+    decorGlb: [{ url: 'decor-sculta/watertower.glb', pos: [12, 0, -58], rotY: -0.6, height: 10.2 }],
     sky: 'moonlit',
     decor: [
       { kind: 'palm', pos: [10, 0, -26], rotY: 2.8 },
@@ -190,6 +215,7 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level7.glb',
     parTime: 110,
     accent: '#ff4d6d',
+    decorGlb: [{ url: 'decor-sculta/radar.glb', pos: [11, 0, -44], rotY: -0.8, height: 6.2 }],
     sky: 'stormAmber',
     decor: [
       { kind: 'watertower', pos: [12, 0, -52] },
@@ -217,6 +243,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level8.glb',
     parTime: 95,
     accent: '#38b6ff',
+    decorGlb: [
+      { url: 'decor-sculta/radar.glb', pos: [-11, 0, -30], rotY: 0.9, height: 6.2 },
+      { url: 'decor-sculta/crane.glb', pos: [12, 0, -66], rotY: 0.8, height: 11.9 },
+    ],
     sky: 'goldenDawn',
     decor: [
       { kind: 'antenna', pos: [-10, 0, -38], rotY: 0.9 },
@@ -237,7 +267,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level9.glb',
     parTime: 60,
     accent: '#2ee6c8',
-    decorGlb: [{ url: 'decor/bike-rack.glb', pos: [9, 0, -34], rotY: 0.3, height: 0.8 }],
+    decorGlb: [
+      { url: 'decor/bike-rack.glb', pos: [9, 0, -34], rotY: 0.3, height: 0.8 },
+      { url: 'decor-sculta/radar.glb', pos: [-11, 0, -58], rotY: 1.0, height: 6.2 },
+    ],
     sky: 'neonDusk',
     decor: [
       { kind: 'lamp', pos: [-9, 0, -30] },
@@ -264,7 +297,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level10.glb',
     parTime: 85,
     accent: '#9be7ff',
-    decorGlb: [{ url: 'decor/streetlight.glb', pos: [11, 0, -56], rotY: -0.7, height: 5 }],
+    decorGlb: [
+      { url: 'decor/streetlight.glb', pos: [11, 0, -56], rotY: -0.7, height: 5 },
+      { url: 'decor-sculta/observatory.glb', pos: [-11, 0, -20], rotY: -0.5, height: 5.3 },
+    ],
     sky: 'auroraNight',
     decor: [
       { kind: 'palm', pos: [-10, 0, -20], rotY: 0.5 },
