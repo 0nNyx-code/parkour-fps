@@ -1,4 +1,5 @@
 import type { DecorKind } from './Decor';
+import type { SkyPresetName } from './Sky';
 
 export interface MoverConfig {
   name: string;
@@ -26,6 +27,8 @@ export interface LevelConfig {
   parTime: number;
   /** Accent colour for level-select cards / UI. */
   accent: string;
+  /** Atmosfer langit level ini (Sky.ts SKY_PRESETS); kosong = redDusk. */
+  sky?: SkyPresetName;
   /** Per-level momentum ceiling (spec §6.1 anti-overshoot table). */
   momentumCap?: number;
   movers: MoverConfig[];
@@ -38,6 +41,8 @@ export interface LevelConfig {
   lasers?: Record<string, LaserConfig>;
   /** Prop dekoratif dari kode (Decor.ts, tanpa collider); pos = titik tanah [x,y,z]. */
   decor?: { kind: DecorKind; pos: [number, number, number]; rotY?: number; scale?: number }[];
+  /** External decor GLBs (CC0, in public/decor): height-normalized, no colliders. */
+  decorGlb?: { url: string; pos: [number, number, number]; rotY?: number; height: number }[];
 }
 
 const FWD: [number, number, number] = [0, 0, -1]; // course forward in Three.js coords
@@ -50,9 +55,12 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level1.glb',
     parTime: 75,
     accent: '#ff6a1a',
+    sky: 'goldenDawn',
     decor: [
       { kind: 'antenna', pos: [-10, 0, -28], rotY: 0.6 },
       { kind: 'palm', pos: [9.5, 0, -16], rotY: 2.2 },
+      { kind: 'crane', pos: [-12, 0, -44], rotY: 0.5 },
+      { kind: 'tank', pos: [11, 0, -62], rotY: 0.3 },
     ],
     momentumCap: 1.35,
     movers: [],
@@ -67,9 +75,13 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level2.glb',
     parTime: 95,
     accent: '#ffb03a',
+    decorGlb: [{ url: 'decor/streetlight.glb', pos: [-10.5, 0, -38], rotY: 0.5, height: 5 }],
+    sky: 'redDusk',
     decor: [
       { kind: 'billboard', pos: [11, 0, -52], rotY: -1.35 },
       { kind: 'watertower', pos: [-12, 0, -66] },
+      { kind: 'lamp', pos: [-10, 0, -34], rotY: 0 },
+      { kind: 'acunit', pos: [10, 0, -72], rotY: 0.8 },
     ],
     momentumCap: 1.5,
     movers: [{ name: 'mover_1', axis: 'z', distance: 3.0, speed: 0.55, phase: 0 }],
@@ -84,9 +96,12 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level3.glb',
     parTime: 115,
     accent: '#b18cff',
+    sky: 'noonBright',
     decor: [
       { kind: 'antenna', pos: [-11, 0, -40], rotY: 1.1 },
       { kind: 'lamp', pos: [10, 0, -24] },
+      { kind: 'watertower', pos: [12, 0, -58], rotY: 0.6 },
+      { kind: 'palm', pos: [-11, 0, -66], rotY: 1.4 },
     ],
     momentumCap: 1.65,
     movers: [{ name: 'mover_1', axis: 'y', distance: 2.6, speed: 0.55, phase: 0 }],
@@ -104,9 +119,12 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level4.glb',
     parTime: 100,
     accent: '#ffd23a',
+    sky: 'overcast',
     decor: [
       { kind: 'palm', pos: [-10, 0, -30], rotY: 0.8 },
       { kind: 'acunit', pos: [10.5, 0, -58], rotY: -1.2 },
+      { kind: 'billboard', pos: [11, 0, -40], rotY: -1.3 },
+      { kind: 'lamp', pos: [-10, 0, -52], rotY: 0.4 },
     ],
     momentumCap: 1.4,
     movers: [
@@ -125,9 +143,13 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level5.glb',
     parTime: 85,
     accent: '#35e0ff',
+    decorGlb: [{ url: 'decor/convex-mirror.glb', pos: [-8.5, 0, -26], rotY: -0.9, height: 3.1 }],
+    sky: 'neonDusk',
     decor: [
       { kind: 'billboard', pos: [-11, 0, -48], rotY: 1.4 },
       { kind: 'antenna', pos: [12, 0, -72], rotY: 0.4 },
+      { kind: 'tank', pos: [-12, 0, -34], rotY: 0.7 },
+      { kind: 'lamp', pos: [10, 0, -58], rotY: -0.3 },
     ],
     momentumCap: 1.85,
     movers: [],
@@ -147,9 +169,12 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level6.glb',
     parTime: 105,
     accent: '#7dffb0',
+    sky: 'moonlit',
     decor: [
       { kind: 'palm', pos: [10, 0, -26], rotY: 2.8 },
       { kind: 'lamp', pos: [-10, 0, -44] },
+      { kind: 'antenna', pos: [-11, 0, -36], rotY: 0.9 },
+      { kind: 'watertower', pos: [12, 0, -64], rotY: -0.5 },
     ],
     momentumCap: 1.65,
     movers: [],
@@ -165,9 +190,12 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level7.glb',
     parTime: 110,
     accent: '#ff4d6d',
+    sky: 'stormAmber',
     decor: [
       { kind: 'watertower', pos: [12, 0, -52] },
       { kind: 'billboard', pos: [-11, 0, -70], rotY: 1.5 },
+      { kind: 'lamp', pos: [10, 0, -30], rotY: 0.2 },
+      { kind: 'antenna', pos: [-12, 0, -44], rotY: 1.3 },
     ],
     momentumCap: 1.45,
     movers: [],
@@ -189,9 +217,12 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level8.glb',
     parTime: 95,
     accent: '#38b6ff',
+    sky: 'goldenDawn',
     decor: [
       { kind: 'antenna', pos: [-10, 0, -38], rotY: 0.9 },
       { kind: 'palm', pos: [10, 0, -58], rotY: 1.7 },
+      { kind: 'billboard', pos: [-12, 0, -52], rotY: 1.4 },
+      { kind: 'crane', pos: [12, 0, -70], rotY: -0.6 },
     ],
     momentumCap: 1.35,
     movers: [],
@@ -206,9 +237,13 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level9.glb',
     parTime: 60,
     accent: '#2ee6c8',
+    decorGlb: [{ url: 'decor/bike-rack.glb', pos: [9, 0, -34], rotY: 0.3, height: 0.8 }],
+    sky: 'neonDusk',
     decor: [
       { kind: 'lamp', pos: [-9, 0, -30] },
       { kind: 'billboard', pos: [11, 0, -66], rotY: -1.4 },
+      { kind: 'tank', pos: [-11, 0, -46], rotY: 1.0 },
+      { kind: 'palm', pos: [11, 0, -56], rotY: 2.0 },
     ],
     momentumCap: 1.85,
     movers: [],
@@ -229,9 +264,13 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level10.glb',
     parTime: 85,
     accent: '#9be7ff',
+    decorGlb: [{ url: 'decor/streetlight.glb', pos: [11, 0, -56], rotY: -0.7, height: 5 }],
+    sky: 'auroraNight',
     decor: [
       { kind: 'palm', pos: [-10, 0, -20], rotY: 0.5 },
       { kind: 'watertower', pos: [12, 0, -48] },
+      { kind: 'lamp', pos: [10, 0, -34], rotY: -0.4 },
+      { kind: 'antenna', pos: [-12, 0, -58], rotY: 0.7 },
     ],
     momentumCap: 1.65,
     movers: [],

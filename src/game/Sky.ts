@@ -42,10 +42,22 @@ export interface SkyPreset {
   hemiIntensity: number;
   skylineNear: number;
   skylineFar: number;
+  exposure: number;
+  cloudOpacity: number;
+  starOpacity: number;
 }
 
-/** Preset red-dusk persis spec §6.4. */
-export const SKY_PRESETS: { redDusk: SkyPreset } = {
+/** Preset red-dusk persis spec §6.4, plus preset atmosfer per level lainnya. */
+export const SKY_PRESETS: {
+  redDusk: SkyPreset;
+  goldenDawn: SkyPreset;
+  noonBright: SkyPreset;
+  overcast: SkyPreset;
+  neonDusk: SkyPreset;
+  moonlit: SkyPreset;
+  auroraNight: SkyPreset;
+  stormAmber: SkyPreset;
+} = {
   redDusk: {
     zenith: 0x463363,
     mid: 0x9c4a63,
@@ -63,8 +75,160 @@ export const SKY_PRESETS: { redDusk: SkyPreset } = {
     hemiIntensity: 1.15,
     skylineNear: 0x3a2136,
     skylineFar: 0x8c4a4f,
+    exposure: 1.22,
+    cloudOpacity: 0.5,
+    starOpacity: 0,
+  },
+  goldenDawn: {
+    zenith: 0x6fa8dc,
+    mid: 0xf2b183,
+    horizon: 0xffd9a0,
+    below: 0x8a6a52,
+    sunGlow: 0xffe3b3,
+    fog: 0xf7c489,
+    fogDensity: 0.0028,
+    sunColor: 0xffd9a8,
+    sunIntensity: 3.2,
+    sunElevationDeg: 24,
+    sunAzimuthDeg: 55,
+    hemiSky: 0xcfe4ff,
+    hemiGround: 0xa88a68,
+    hemiIntensity: 1.25,
+    skylineNear: 0x5a6a80,
+    skylineFar: 0xb0bdc9,
+    exposure: 1.22,
+    cloudOpacity: 0.5,
+    starOpacity: 0,
+  },
+  noonBright: {
+    zenith: 0x3d7bd9,
+    mid: 0x7fb2e8,
+    horizon: 0xcfe8ff,
+    below: 0x6a7f92,
+    sunGlow: 0xffffff,
+    fog: 0xcfe0ee,
+    fogDensity: 0.0022,
+    sunColor: 0xfff4e0,
+    sunIntensity: 3.6,
+    sunElevationDeg: 58,
+    sunAzimuthDeg: 35,
+    hemiSky: 0xdff2ff,
+    hemiGround: 0x9aa48c,
+    hemiIntensity: 1.3,
+    skylineNear: 0x54687e,
+    skylineFar: 0xaebfd2,
+    exposure: 1.25,
+    cloudOpacity: 0.45,
+    starOpacity: 0,
+  },
+  overcast: {
+    zenith: 0x8fa3b8,
+    mid: 0xb8c4cf,
+    horizon: 0xdfe6ea,
+    below: 0x707c88,
+    sunGlow: 0xffffff,
+    fog: 0xd4dde3,
+    fogDensity: 0.0042,
+    sunColor: 0xe8eef2,
+    sunIntensity: 2.2,
+    sunElevationDeg: 42,
+    sunAzimuthDeg: 20,
+    hemiSky: 0xe8f0f4,
+    hemiGround: 0x8b95a0,
+    hemiIntensity: 1.45,
+    skylineNear: 0x66727e,
+    skylineFar: 0xaeb8c0,
+    exposure: 1.15,
+    cloudOpacity: 0.8,
+    starOpacity: 0,
+  },
+  neonDusk: {
+    zenith: 0x2c1e5e,
+    mid: 0x8a2f7a,
+    horizon: 0xff7a59,
+    below: 0x33183e,
+    sunGlow: 0xff9ad5,
+    fog: 0xc65d8a,
+    fogDensity: 0.0034,
+    sunColor: 0xff8a7a,
+    sunIntensity: 3.0,
+    sunElevationDeg: 12,
+    sunAzimuthDeg: 150,
+    hemiSky: 0xb48ce0,
+    hemiGround: 0x5e3a52,
+    hemiIntensity: 1.05,
+    skylineNear: 0x241a3e,
+    skylineFar: 0x6a4470,
+    exposure: 1.18,
+    cloudOpacity: 0.35,
+    starOpacity: 0.35,
+  },
+  moonlit: {
+    zenith: 0x16264d,
+    mid: 0x33507e,
+    horizon: 0x8fb0d8,
+    below: 0x1c2440,
+    sunGlow: 0xdceaff,
+    fog: 0x7f9cc4,
+    fogDensity: 0.0028,
+    sunColor: 0xcfe0ff,
+    sunIntensity: 2.3,
+    sunElevationDeg: 38,
+    sunAzimuthDeg: 220,
+    hemiSky: 0x9db8e8,
+    hemiGround: 0x3a4a66,
+    hemiIntensity: 0.95,
+    skylineNear: 0x1c2a44,
+    skylineFar: 0x4a5f86,
+    exposure: 1.12,
+    cloudOpacity: 0.3,
+    starOpacity: 0.9,
+  },
+  auroraNight: {
+    zenith: 0x0d2b3d,
+    mid: 0x14586e,
+    horizon: 0x3fae9a,
+    below: 0x16283d,
+    sunGlow: 0xa8ffd9,
+    fog: 0x4f9a92,
+    fogDensity: 0.003,
+    sunColor: 0xbfe8ff,
+    sunIntensity: 2.0,
+    sunElevationDeg: 30,
+    sunAzimuthDeg: 200,
+    hemiSky: 0x7fd8c8,
+    hemiGround: 0x2e4a52,
+    hemiIntensity: 0.9,
+    skylineNear: 0x14262e,
+    skylineFar: 0x35606a,
+    exposure: 1.12,
+    cloudOpacity: 0.25,
+    starOpacity: 0.85,
+  },
+  stormAmber: {
+    zenith: 0x4a4a5e,
+    mid: 0x8a6a5e,
+    horizon: 0xe09a5a,
+    below: 0x3a3230,
+    sunGlow: 0xffc98a,
+    fog: 0xc78d64,
+    fogDensity: 0.0052,
+    sunColor: 0xffb877,
+    sunIntensity: 2.8,
+    sunElevationDeg: 16,
+    sunAzimuthDeg: 120,
+    hemiSky: 0xb8b0a8,
+    hemiGround: 0x6a5548,
+    hemiIntensity: 1.1,
+    skylineNear: 0x2e2a30,
+    skylineFar: 0x776258,
+    exposure: 1.15,
+    cloudOpacity: 0.7,
+    starOpacity: 0,
   },
 };
+
+export type SkyPresetName = keyof typeof SKY_PRESETS;
 
 // Pola Sky r187: proyeksikan lalu paksa depth ke far plane (z = w).
 // Asal: examples/jsm/objects/Sky.js three r187 (vertexShader).
@@ -233,6 +397,86 @@ export function createSky(
   const group = new THREE.Group();
   group.name = 'sky';
   group.add(dome);
+
+  // Awan: satu canvas blob dishare ke 12 sprite di ring sekitar fokus.
+  const cloudCanvas = document.createElement('canvas');
+  cloudCanvas.width = 256;
+  cloudCanvas.height = 128;
+  const cloudCtx = cloudCanvas.getContext('2d')!;
+  const cloudBlobs: [number, number, number][] = [
+    [64, 74, 52],
+    [110, 62, 68],
+    [155, 58, 74],
+    [198, 74, 52],
+    [128, 82, 60],
+    [88, 84, 44],
+    [176, 84, 46],
+  ];
+  for (const [bx, by, br] of cloudBlobs) {
+    const grad = cloudCtx.createRadialGradient(bx, by, 0, bx, by, br);
+    grad.addColorStop(0, 'rgba(255,255,255,0.85)');
+    grad.addColorStop(0.55, 'rgba(255,255,255,0.38)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    cloudCtx.fillStyle = grad;
+    cloudCtx.fillRect(bx - br, by - br, br * 2, br * 2);
+  }
+  const cloudTexture = new THREE.CanvasTexture(cloudCanvas);
+  cloudTexture.colorSpace = THREE.SRGBColorSpace;
+  const cloudMaterial = new THREE.SpriteMaterial({
+    map: cloudTexture,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    opacity: preset.cloudOpacity,
+  });
+  const cloudGroup = new THREE.Group();
+  cloudGroup.name = 'skyClouds';
+  const cloudRng = mulberry32(4242);
+  for (let i = 0; i < 12; i++) {
+    const sprite = new THREE.Sprite(cloudMaterial);
+    const angle = cloudRng() * Math.PI * 2;
+    const radius = 150 + cloudRng() * 80;
+    sprite.position.set(
+      Math.cos(angle) * radius,
+      35 + cloudRng() * 40,
+      Math.sin(angle) * radius,
+    );
+    sprite.scale.set(60 + cloudRng() * 60, 18 + cloudRng() * 12, 1);
+    cloudGroup.add(sprite);
+  }
+  group.add(cloudGroup);
+
+  // Bintang: 420 titik seeded di sphere radius 46, hanya arah y > 0.08.
+  const starMaterial = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.55,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: preset.starOpacity,
+    depthWrite: false,
+    fog: false,
+  });
+  const starPositions = new Float32Array(420 * 3);
+  const starRng = mulberry32(20240);
+  for (let i = 0; i < 420; i++) {
+    const theta = starRng() * Math.PI * 2;
+    const y = 0.08 + starRng() * 0.92;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    starPositions[i * 3] = Math.cos(theta) * r * 46;
+    starPositions[i * 3 + 1] = y * 46;
+    starPositions[i * 3 + 2] = Math.sin(theta) * r * 46;
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute(
+    'position',
+    new THREE.BufferAttribute(starPositions, 3),
+  );
+  const stars = new THREE.Points(starGeometry, starMaterial);
+  stars.name = 'skyStars';
+  stars.frustumCulled = false;
+  group.add(stars);
+
+  let lastUpdateNow = performance.now();
   scene.add(group);
 
   // Skyline scene-level: ditambahkan langsung ke scene (bukan ke group dome,
@@ -279,8 +523,14 @@ export function createSky(
       sunGlowColor.setHex(p.sunGlow);
       skylineNearMaterial.color.setHex(p.skylineNear);
       skylineFarMaterial.color.setHex(p.skylineFar);
+      cloudMaterial.opacity = p.cloudOpacity;
+      starMaterial.opacity = p.starOpacity;
     },
     update(focus: THREE.Vector3): void {
+      const now = performance.now();
+      const dt = (now - lastUpdateNow) / 1000;
+      lastUpdateNow = now;
+      cloudGroup.rotation.y += dt * 0.004;
       group.position.copy(focus);
     },
     setSkylineVisible(v: boolean): void {

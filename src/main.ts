@@ -8,7 +8,8 @@ import type { VmState } from './game/Viewmodel';
 import { Legs } from './game/Legs';
 import type { LegsState } from './game/Legs';
 import { createSky, SKY_PRESETS } from './game/Sky';
-import { DustPool } from './game/Particles';
+import type { SkyPreset } from './game/Sky';
+import { DustPool, AmbientMotes } from './game/Particles';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
@@ -73,13 +74,12 @@ camera.position.set(0, 4, 6);
 camera.lookAt(0, 1, -10);
 scene.add(camera);
 
-scene.add(
-  new THREE.HemisphereLight(
-    skyPreset.hemiSky,
-    skyPreset.hemiGround,
-    skyPreset.hemiIntensity,
-  ),
+const hemi = new THREE.HemisphereLight(
+  skyPreset.hemiSky,
+  skyPreset.hemiGround,
+  skyPreset.hemiIntensity,
 );
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(skyPreset.sunColor, skyPreset.sunIntensity);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -100,6 +100,7 @@ const viewmodel = new Viewmodel();
 viewmodel.attachTo(camera);
 const legs = new Legs(scene);
 const dust = new DustPool(scene);
+const motes = new AmbientMotes(scene);
 
 // Motion blur via AfterimagePass (official three.js pattern: RenderPass ->
 // AfterimagePass -> OutputPass). MSAA lives on the composer target because
@@ -294,6 +295,25 @@ function applySettings(s: Settings): void {
   adaptiveReset(s.quality === 'high');
 }
 
+function applyLevelSky(name?: string): void {
+  const p: SkyPreset =
+    (SKY_PRESETS as Record<string, SkyPreset | undefined>)[name ?? ''] ??
+    SKY_PRESETS.redDusk;
+  sky.applyPreset(p);
+  if (scene.fog instanceof THREE.FogExp2) {
+    scene.fog.color.setHex(p.fog);
+    scene.fog.density = p.fogDensity;
+  }
+  (scene.background as THREE.Color).setHex(p.fog);
+  hemi.color.setHex(p.hemiSky);
+  hemi.groundColor.setHex(p.hemiGround);
+  hemi.intensity = p.hemiIntensity;
+  sun.color.setHex(p.sunColor);
+  sun.intensity = p.sunIntensity;
+  renderer.toneMappingExposure = p.exposure;
+  motes.setColor(p.horizon);
+}
+
 const screens = new Screens(save, {
   onPlayLevel: (i) => {
     void startPlay(i);
@@ -381,6 +401,7 @@ async function loadLevelIndex(index: number): Promise<boolean> {
       return false;
     }
     levelData = data;
+    applyLevelSky(cfg.sky);
     levelIndex = index;
     levelTime = 0;
     elapsed = 0;
@@ -795,6 +816,7 @@ function animate(): void {
       }
     }
     dust.update(dt);
+    if (player) motes.update(dt, player.feet);
   }
 
   // Motion-blur damp follows speed + look velocity (afterimage trails).

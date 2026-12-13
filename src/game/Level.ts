@@ -160,6 +160,16 @@ function seededRand(seedStart: number): () => number {
   };
 }
 
+/** Selesaikan canvas jadi tekstur permukaan (wrap + repeat + sRGB). */
+function toSurfaceTexture(c: HTMLCanvasElement, repeat: [number, number]): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat[0], repeat[1]);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 /** Procedural surface textures (made in-code, zero external assets). */
 function makeSurfaceTexture(
   size: number,
@@ -167,6 +177,8 @@ function makeSurfaceTexture(
   speckDark: string,
   speckLight: string,
   seams: boolean,
+  repeat: [number, number] = [2, 2],
+  opts?: { speckles?: number; blotches?: number; cracks?: boolean },
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = size;
@@ -175,13 +187,15 @@ function makeSurfaceTexture(
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, size, size);
   const rnd = seededRand(size * 7 + 13);
-  for (let i = 0; i < 2600; i++) {
+  const speckleCount = opts?.speckles ?? Math.round(2600 * (size / 256) * (size / 256));
+  for (let i = 0; i < speckleCount; i++) {
     ctx.fillStyle = rnd() > 0.5 ? speckDark : speckLight;
     ctx.globalAlpha = 0.05 + rnd() * 0.1;
     const r = 1 + rnd() * 2.2;
     ctx.fillRect(rnd() * size, rnd() * size, r, r);
   }
-  for (let i = 0; i < 14; i++) {
+  const blotchCount = opts?.blotches ?? 14;
+  for (let i = 0; i < blotchCount; i++) {
     ctx.fillStyle = speckDark;
     ctx.globalAlpha = 0.05 + rnd() * 0.05;
     ctx.beginPath();
@@ -189,6 +203,28 @@ function makeSurfaceTexture(
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  if (opts?.cracks) {
+    // Retakan garis tipis: polyline pendek seeded yang berbelok acak.
+    ctx.strokeStyle = 'rgba(60,58,55,0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 10; i++) {
+      let x = rnd() * size;
+      let y = rnd() * size;
+      let ang = rnd() * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      const segs = 4 + Math.floor(rnd() * 4);
+      for (let s = 0; s < segs; s++) {
+        ang += (rnd() - 0.5) * 1.1;
+        const step = 14 + rnd() * 30;
+        x += Math.cos(ang) * step;
+        y += Math.sin(ang) * step;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
   if (seams) {
     ctx.strokeStyle = 'rgba(40,38,36,0.35)';
     ctx.lineWidth = 2;
@@ -200,24 +236,153 @@ function makeSurfaceTexture(
     ctx.lineTo(size, size / 2);
     ctx.stroke();
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+  return toSurfaceTexture(c, repeat);
+}
+
+/** Stripes diagonal 45° yang tileable (periode 64 membagi tepat 256). */
+function makeStripeTexture(size: number, colorA: string, colorB: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = colorB;
+  ctx.fillRect(0, 0, size, size);
+  const period = 64;
+  const band = period / 2;
+  ctx.fillStyle = colorA;
+  for (let x = -size; x < size * 2; x += period) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + band, 0);
+    ctx.lineTo(x + band + size, size);
+    ctx.lineTo(x + size, size);
+    ctx.closePath();
+    ctx.fill();
+  }
+  return toSurfaceTexture(c, [2, 2]);
+}
+
+/**
+ * Chevron wallrun: jalur V menunjuk +x berulang di atas putih polos.
+ * Repeat khusus (8,1) — instance ini satu-satunya yang repeat-x 8.
+ */
+function makeChevronTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(150,60,10,0.55)';
+  ctx.lineWidth = 10;
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'square';
+  for (let row = 0; row < 4; row++) {
+    const cy = 32 + row * 64;
+    for (let col = 0; col < 4; col++) {
+      const x = col * 64 + 10;
+      ctx.beginPath();
+      ctx.moveTo(x, cy - 24);
+      ctx.lineTo(x + 28, cy);
+      ctx.lineTo(x, cy + 24);
+      ctx.stroke();
+    }
+  }
+  return toSurfaceTexture(c, [8, 1]);
+}
+
+/** Papan horizontal untuk crate: garis papan gelap tiap 64px + grain kayu. */
+function makePlankTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#cbb89a';
+  ctx.fillRect(0, 0, size, size);
+  const rnd = seededRand(size * 11 + 7);
+  // Variasi tint per papan (pita tinggi 64).
+  for (let row = 0; row < 4; row++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(80,60,35,0.07)';
+    ctx.fillRect(0, row * 64, size, 64);
+  }
+  // Grain kayu: coretan horizontal pendek seeded.
+  for (let i = 0; i < 220; i++) {
+    ctx.strokeStyle = rnd() > 0.5 ? 'rgba(110,82,48,0.18)' : 'rgba(240,226,198,0.2)';
+    ctx.lineWidth = 1 + rnd() * 1.4;
+    const y = rnd() * size;
+    const x = rnd() * size;
+    const len = 14 + rnd() * 46;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + len, y + (rnd() - 0.5) * 3);
+    ctx.stroke();
+  }
+  // Speckles kayu halus.
+  for (let i = 0; i < 700; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(100,76,44,0.16)' : 'rgba(245,234,210,0.16)';
+    ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 2, 1 + rnd() * 1.5);
+  }
+  // Garis antar-papan gelap tiap 64px + satu sambungan vertikal per papan.
+  ctx.strokeStyle = 'rgba(78,58,34,0.85)';
+  ctx.lineWidth = 3;
+  for (let y = 0; y <= size; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 2;
+  for (let row = 0; row < 4; row++) {
+    const x = ((row * 97 + 53) % size);
+    ctx.beginPath();
+    ctx.moveTo(x, row * 64);
+    ctx.lineTo(x, row * 64 + 64);
+    ctx.stroke();
+  }
+  return toSurfaceTexture(c, [2, 2]);
 }
 
 let concreteSurfaceTex: THREE.Texture | null = null;
 let darkSurfaceTex: THREE.Texture | null = null;
+let wallrunSurfaceTex: THREE.Texture | null = null;
+let moverSurfaceTex: THREE.Texture | null = null;
+let hazardSurfaceTex: THREE.Texture | null = null;
+let crateSurfaceTex: THREE.Texture | null = null;
 function surfaceTextureFor(materialName: string): THREE.Texture | null {
   if (materialName === 'concrete') {
-    concreteSurfaceTex ??= makeSurfaceTexture(256, '#cfd0d2', '#8f9296', '#f2f2f0', true);
+    // 512px terang + retakan seeded + seams. Material GLB mengalikan warna
+    // aslinya, jadi base sengaja terang agar hasil tidak gelap.
+    concreteSurfaceTex ??= makeSurfaceTexture(512, '#d6d7d9', '#8f9296', '#f2f2f0', true, [2, 2], {
+      cracks: true,
+    });
     return concreteSurfaceTex;
   }
   if (materialName === 'dark') {
-    darkSurfaceTex ??= makeSurfaceTexture(256, '#8b8d90', '#5f6165', '#b9bbbd', false);
+    // Tetap terang-sedang (#9a9c9f): material 'dark' di GLB kini berwarna
+    // putih terang, jadi tekstur yang mengalikan harus tetap terbaca.
+    darkSurfaceTex ??= makeSurfaceTexture(512, '#9a9c9f', '#5f6165', '#b9bbbd', false, [2, 2], {
+      speckles: 14000,
+      blotches: 26,
+    });
     return darkSurfaceTex;
+  }
+  if (materialName === 'wallrun') {
+    wallrunSurfaceTex ??= makeChevronTexture();
+    return wallrunSurfaceTex;
+  }
+  if (materialName === 'mover') {
+    moverSurfaceTex ??= makeStripeTexture(256, '#f2c230', '#333333');
+    return moverSurfaceTex;
+  }
+  if (materialName === 'hazard') {
+    hazardSurfaceTex ??= makeStripeTexture(256, '#d92b2b', '#f2f2f2');
+    return hazardSurfaceTex;
+  }
+  if (materialName === 'crate') {
+    crateSurfaceTex ??= makePlankTexture();
+    return crateSurfaceTex;
   }
   return null;
 }
@@ -559,6 +724,36 @@ export async function loadLevel(
     }
     for (const m of instance.beaconMats) {
       if (!beaconMats.includes(m)) beaconMats.push(m);
+    }
+  }
+
+  // External decor GLBs (CC0, freegameui.net): height-normalized from their
+  // own bounding box, grounded at pos, no colliders, no shadow casting.
+  for (const entry of cfg.decorGlb ?? []) {
+    try {
+      const g = await new GLTFLoader().loadAsync(
+        `${import.meta.env.BASE_URL}${entry.url}`,
+      );
+      const model = g.scene;
+      const bbox = new THREE.Box3().setFromObject(model, true);
+      const size = bbox.getSize(new THREE.Vector3());
+      const center = bbox.getCenter(new THREE.Vector3());
+      const s = entry.height / Math.max(0.001, size.y);
+      model.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.castShadow = false;
+          o.receiveShadow = true;
+        }
+      });
+      model.position.set(-center.x, -bbox.min.y, -center.z);
+      const wrap = new THREE.Group();
+      wrap.add(model);
+      wrap.scale.setScalar(s);
+      wrap.position.set(entry.pos[0], entry.pos[1], entry.pos[2]);
+      wrap.rotation.y = entry.rotY ?? 0;
+      root.add(wrap);
+    } catch (err) {
+      console.warn('[Level] decor GLB gagal dimuat:', entry.url, err);
     }
   }
 

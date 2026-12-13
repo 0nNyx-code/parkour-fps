@@ -7,7 +7,15 @@ import * as THREE from 'three';
  * Prop ini murni visual — tidak pernah menjadi collider.
  */
 
-export type DecorKind = 'antenna' | 'palm' | 'billboard' | 'watertower' | 'acunit' | 'lamp';
+export type DecorKind =
+  | 'antenna'
+  | 'palm'
+  | 'billboard'
+  | 'watertower'
+  | 'acunit'
+  | 'lamp'
+  | 'crane'
+  | 'tank';
 
 export interface DecorAnimation {
   obj: THREE.Object3D;
@@ -73,6 +81,8 @@ const BEACON_MAT = new THREE.MeshStandardMaterial({
   roughness: 0.4,
   metalness: 0,
 });
+/** Aksen kuning crane (jib, trolley, hook). */
+const CRANE_YELLOW_MAT = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.6, metalness: 0.35 });
 /** Kepala lampu hangat statis — sengaja TIDAK masuk beaconMats. */
 const LAMP_HEAD_MAT = new THREE.MeshStandardMaterial({
   color: 0xffe6b0,
@@ -349,6 +359,65 @@ function buildLamp(): DecorInstance {
   return { group, animations: [], beaconMats: [] };
 }
 
+function buildCrane(): DecorInstance {
+  const group = new THREE.Group();
+  group.name = 'decor_crane';
+  // Pondasi + mast lattice h9: 4 tiang sudut tipis di (±0.35, ±0.35).
+  group.add(mesh(BOX_GEO, STEEL_DARK_MAT, 0, 0.125, 0, 0, 0, 0, 1.3, 0.25, 1.3));
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      group.add(mesh(BOX_GEO, STEEL_MAT, sx * 0.35, 4.5, sz * 0.35, 0, 0, 0, 0.12, 9, 0.12));
+    }
+  }
+  // 3 ring brace yang mengelilingi mast.
+  for (const y of [2.5, 5.0, 7.5]) {
+    group.add(mesh(BOX_GEO, STEEL_MAT, 0, y, 0.35, 0, 0, 0, 0.82, 0.09, 0.09));
+    group.add(mesh(BOX_GEO, STEEL_MAT, 0, y, -0.35, 0, 0, 0, 0.82, 0.09, 0.09));
+    group.add(mesh(BOX_GEO, STEEL_MAT, 0.35, y, 0, 0, 0, 0, 0.09, 0.09, 0.82));
+    group.add(mesh(BOX_GEO, STEEL_MAT, -0.35, y, 0, 0, 0, 0, 0.09, 0.09, 0.82));
+  }
+  // Puncak mast + tiang beacon.
+  group.add(mesh(BOX_GEO, STEEL_DARK_MAT, 0, 9.05, 0, 0, 0, 0, 0.95, 0.3, 0.95));
+  group.add(mesh(CYL_GEO, STEEL_DARK_MAT, 0, 9.55, 0, 0, 0, 0, 0.04, 0.7, 0.04));
+  group.add(mesh(SPHERE_GEO, BEACON_MAT, 0, 9.98, 0, 0, 0, 0, 0.13, 0.13, 0.13));
+  // Jib utama mengarah +x lokal (loader memutar grup via rotY): box panjang 8
+  // dari mast sampai x=8, dengan ujung kuning dan trolley di bawahnya.
+  group.add(mesh(BOX_GEO, GALV_MAT, 4, 9.3, 0, 0, 0, 0, 8, 0.24, 0.24));
+  group.add(mesh(BOX_GEO, CRANE_YELLOW_MAT, 7.85, 9.3, 0, 0, 0, 0, 0.3, 0.28, 0.28));
+  group.add(mesh(BOX_GEO, CRANE_YELLOW_MAT, 7.6, 9.08, 0, 0, 0, 0, 0.5, 0.2, 0.32));
+  // Kabel tipis turun 3 dari ujung jib + hook box kecil di bawahnya.
+  group.add(mesh(CYL_GEO, STEEL_DARK_MAT, 7.6, 7.68, 0, 0, 0, 0, 0.03, 3, 0.03));
+  group.add(mesh(BOX_GEO, CRANE_YELLOW_MAT, 7.6, 6.05, 0, 0, 0, 0, 0.42, 0.3, 0.16));
+  // Counter-jib pendek ke arah berlawanan (-x) + balok penyeimbang.
+  group.add(mesh(BOX_GEO, STEEL_MAT, -1.25, 9.3, 0, 0, 0, 0, 2.5, 0.22, 0.22));
+  group.add(mesh(BOX_GEO, STEEL_DARK_MAT, -2.55, 9.0, 0, 0, 0, 0, 0.7, 0.85, 0.55));
+  return { group, animations: [], beaconMats: [BEACON_MAT] };
+}
+
+function buildTank(): DecorInstance {
+  const group = new THREE.Group();
+  group.name = 'decor_tank';
+  // Rangka dasar + 2 pelana box penopang tangki.
+  group.add(mesh(BOX_GEO, STEEL_DARK_MAT, 0, 0.09, 0, 0, 0, 0, 2.0, 0.18, 3.4));
+  for (const z of [-1.0, 1.0]) {
+    group.add(mesh(BOX_GEO, STEEL_DARK_MAT, 0, 0.85, z, 0, 0, 0, 1.5, 1.35, 0.35));
+  }
+  // Tangki horizontal: cylinder diputar sumbu X 90° sehingga axis-nya z
+  // (scale lokal y = panjang sebelum rotasi). Pusat y2.2, r1.1, len3.2.
+  group.add(mesh(CYL_GEO, GALV_MAT, 0, 2.2, 0, Math.PI / 2, 0, 0, 1.1, 3.2, 1.1));
+  // 2 pita pengikat mengelilingi badan tangki.
+  for (const z of [-0.9, 0.9]) {
+    group.add(mesh(CYL_GEO, STEEL_DARK_MAT, 0, 2.2, z, Math.PI / 2, 0, 0, 1.14, 0.12, 1.14));
+  }
+  // Tutup cyl datar (manhole) di ujung depan -z + cakram kedua di ujung +z.
+  group.add(mesh(CYL_GEO, STEEL_MAT, 0, 2.2, -1.63, Math.PI / 2, 0, 0, 0.38, 0.08, 0.38));
+  group.add(mesh(CYL_GEO, STEEL_MAT, 0, 2.2, 1.63, Math.PI / 2, 0, 0, 0.38, 0.08, 0.38));
+  // Pipa vertikal kecil ke atas dari puncak tangki + tutup cyl datar di ujungnya.
+  group.add(mesh(CYL_GEO, STEEL_MAT, 0, 3.55, 1.0, 0, 0, 0, 0.14, 0.85, 0.14));
+  group.add(mesh(CYL_GEO, STEEL_DARK_MAT, 0, 4.0, 1.0, 0, 0, 0, 0.23, 0.09, 0.23));
+  return { group, animations: [], beaconMats: [] };
+}
+
 export function buildDecor(kind: DecorKind): DecorInstance {
   switch (kind) {
     case 'antenna':
@@ -363,5 +432,9 @@ export function buildDecor(kind: DecorKind): DecorInstance {
       return buildAcUnit();
     case 'lamp':
       return buildLamp();
+    case 'crane':
+      return buildCrane();
+    case 'tank':
+      return buildTank();
   }
 }
