@@ -60,7 +60,6 @@ export const LEVELS: LevelConfig[] = [
       { url: 'decor/streetlight.glb', pos: [10.5, 0, -52], rotY: 0.4, height: 5 },
       { url: 'decor/tokyo-streetlight.glb', pos: [-12, 0, -30], rotY: 0.5, height: 5 },
       { url: 'decor/sf-radar-antenna.glb', pos: [-11, 0, -34], rotY: 0.4, height: 8 },
-      { url: 'decor/nature-conifer-tree.glb', pos: [10, 0, -36], rotY: 1.0, height: 8 },
       { url: 'decor/room-houseplant.glb', pos: [11, 0, -20], rotY: 0.8, height: 1.5 },
     ],
     sky: 'goldenDawn',
