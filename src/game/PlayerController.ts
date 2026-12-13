@@ -87,6 +87,15 @@ export class PlayerController {
   private wallSliding = false;
   private wallrunTimer = 0;
 
+  // Momentum state (spec §6.1): multiplier over runSpeed, FLOW hysteresis
+  // on at >=1.65 / off at <1.45, decay only grounded after stable expires.
+  private momentumMul = 1;
+  private flowActive = false;
+  private momentumCap: number = TUNING.momentumCapChain;
+  private momentumStableTimer = 0;
+  private timeSinceLand = 999;
+  private wallRunExitGrace = 0;
+
   private sliding = false;
   private crouching = false;
   private height: number = TUNING.heightStand;
@@ -140,6 +149,58 @@ export class PlayerController {
   get wallSide(): number {
     return this.wallSideDot;
   }
+  /** Current momentum multiplier over runSpeed (1 = plain auto-run). */
+  get momentum(): number {
+    return this.momentumMul;
+  }
+  get isFlowActive(): boolean {
+    return this.flowActive;
+  }
+
+  /** Per-level momentum ceiling (spec §6.1 table; lead wires at level load). */
+  setMomentumCap(cap: number): void {
+    if (!Number.isFinite(cap) || cap <= 0) return;
+    this.momentumCap = clamp(cap, 1, TUNING.momentumPadCap);
+    this.momentumMul = clamp(this.momentumMul, 1, this.effectiveCap());
+    this.updateFlow();
+  }
+
+  /**
+   * Effective ground cap: the per-level ceiling limited by the active tier
+   * (chain before FLOW, flow cap once FLOW is on). Pad-only excess above
+   * this is preserved by air steering, not by the ground model.
+   */
+  private effectiveCap(): number {
+    const tierCap = this.flowActive
+      ? TUNING.momentumCapFlow
+      : TUNING.momentumCapChain;
+    return Math.min(this.momentumCap, tierCap);
+  }
+
+  private updateFlow(): void {
+    if (!this.flowActive && this.momentumMul >= TUNING.momentumCapChain) {
+      this.flowActive = true;
+    } else if (this.flowActive && this.momentumMul < 1.45) {
+      this.flowActive = false;
+    }
+  }
+
+  private refreshStable(): void {
+    this.momentumStableTimer = this.flowActive
+      ? TUNING.momentumStableFlow
+      : TUNING.momentumStableNormal;
+  }
+
+  private addMomentum(amount: number, floor = 1): void {
+    const cap = Math.max(this.effectiveCap(), floor);
+    this.momentumMul = clamp(
+      Math.max(this.momentumMul + amount, floor),
+      1,
+      cap,
+    );
+    this.updateFlow();
+    this.refreshStable();
+  }
 
   /** Current player AABB (feet-origin), written into out. */
   getBox(out: THREE.Box3): THREE.Box3 {
@@ -147,21 +208,34 @@ export class PlayerController {
     return out.copy(this._pBox);
   }
 
-  /** Launch pad: SETS vertical velocity, refills the double jump. */
+  /** Launch pad: SETS vertical velocity, refills the double jump, +0.10 momentum. */
   applyJumpPad(power: number): void {
     this.vel.y = power;
     this.airJumps = 1;
     this.jumpCutDone = false;
     this.grounded = false;
     this.wallRunning = false;
+    this.wallRunExitGrace = 0;
+    this.addMomentum(0.1);
   }
 
-  /** Boost pad: SETS horizontal velocity along the given direction. */
+  /**
+   * Boost pad: SETS horizontal velocity along the given direction and sets
+   * the momentum tier from it (clamp(speed/runSpeed, 1, padCap)) so the
+   * ground model does not immediately trim the boost back to auto-run.
+   */
   applyBoost(dirX: number, dirZ: number, speed: number): void {
     const len = Math.hypot(dirX, dirZ);
     if (len < 0.001) return;
     this.vel.x = (dirX / len) * speed;
     this.vel.z = (dirZ / len) * speed;
+    this.momentumMul = clamp(
+      speed / TUNING.runSpeed,
+      1,
+      TUNING.momentumPadCap,
+    );
+    this.updateFlow();
+    this.refreshStable();
   }
 
   update(dt: number, input: Input): void {
@@ -206,6 +280,12 @@ export class PlayerController {
     this.grounded = false;
     this.standingOnName = '';
     this.gravityScale = 1;
+    this.momentumMul = 1;
+    this.flowActive = false;
+    this.momentumStableTimer = 0;
+    this.timeSinceLand = 999;
+    this.wallRunExitGrace = 0;
+    this.crouching = false;
   }
 
   /** Full reset to the level spawn (menu backdrop / new run). */
@@ -237,16 +317,24 @@ export class PlayerController {
     }
     this.inputLock = Math.max(0, this.inputLock - dt);
     this.doubleFlash = Math.max(0, this.doubleFlash - dt);
+    this.timeSinceLand += dt;
+    this.momentumStableTimer = Math.max(0, this.momentumStableTimer - dt);
+    this.wallRunExitGrace = Math.max(0, this.wallRunExitGrace - dt);
 
     // Wish direction from yaw basis (pitch never affects ground movement).
+    // Auto-run model: any live input normalizes to a full-strength direction;
+    // stick magnitude is only a deadzone gate in Input, never a speed choice.
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
     let wishX = -sinY * input.moveY + cosY * input.moveX;
     let wishZ = -cosY * input.moveY - sinY * input.moveX;
     const wLen = Math.hypot(wishX, wishZ);
-    if (wLen > 1) {
+    if (wLen > 0.001) {
       wishX /= wLen;
       wishZ /= wLen;
+    } else {
+      wishX = 0;
+      wishZ = 0;
     }
     this._wishX = wishX;
     this._wishZ = wishZ;
@@ -265,6 +353,7 @@ export class PlayerController {
       horizSpeed > TUNING.slideMinSpeed
     ) {
       this.sliding = true;
+      this.addMomentum(0.1);
     }
     if (this.sliding && (!this.grounded || horizSpeed < TUNING.slideExitSpeed)) {
       this.sliding = false;
@@ -275,6 +364,16 @@ export class PlayerController {
         ? TUNING.heightCrouch
         : TUNING.heightStand;
 
+    // Momentum decay: grounded only, after the stable timer expires;
+    // crouching burns it twice as fast.
+    if (this.grounded && this.momentumStableTimer <= 0 && this.momentumMul > 1) {
+      const rate =
+        TUNING.momentumDecayRate *
+        (this.crouching ? TUNING.momentumCrouchDecayMul : 1);
+      this.momentumMul = Math.max(1, this.momentumMul - rate * dt);
+      this.updateFlow();
+    }
+
     // 2) Jump priority: wall-jump > ground/coyote > double jump.
     let jumped = false;
     if (this.buffer > 0) {
@@ -282,6 +381,12 @@ export class PlayerController {
         this.doWallJump();
         jumped = true;
       } else if (this.grounded || this.coyote > 0) {
+        // Clean jump at auto-run pace earns +0.08; a rejump within the
+        // window after landing earns a further +0.15 (spec §6.1).
+        if (horizSpeed >= TUNING.runSpeed * 0.9) this.addMomentum(0.08);
+        if (this.timeSinceLand <= TUNING.momentumRejumpWindow) {
+          this.addMomentum(0.15);
+        }
         this.vel.y = TUNING.jumpVelocity;
         this.coyote = 0;
         this.jumpCutDone = false;
@@ -293,6 +398,7 @@ export class PlayerController {
         this.vel.y = TUNING.jumpVelocity * TUNING.doubleJumpFactor;
         this.jumpCutDone = false;
         this.doubleFlash = 0.35;
+        this.addMomentum(0.08);
         jumped = true;
         this.onDoubleJump?.();
       }
@@ -316,28 +422,46 @@ export class PlayerController {
     const normalSpeed = Math.abs(
       this.vel.x * this.wallNormal.x + this.vel.z * this.wallNormal.z,
     );
+    // Speed-floor entry (spec §6.2): no camera-facing requirement. A wish
+    // barely along the wall qualifies, and at high parallel speed the wish
+    // is automatic (>=6.0 m/s along the wall).
     const canRun =
       !this.grounded &&
       this.hasWall &&
       hasDir &&
       horizSpeed >= TUNING.wallRunMinSpeed &&
-      parallelSpeed >= TUNING.wallRunMinSpeed &&
-      normalSpeed < 3.0 &&
-      wishAlong > 0.25;
+      parallelSpeed >= TUNING.wallRunMinParallel &&
+      normalSpeed <= TUNING.wallRunMaxNormalSpeed &&
+      (wishAlong >= TUNING.wallRunWishAlongMin || parallelSpeed >= 6.0);
     if (canRun && !this.wallRunning) {
       this.wallRunning = true;
       this.wallrunTimer = TUNING.wallRunMaxTime;
+      // Entry: discard the into-wall velocity component, clamp vertical
+      // speed; the wall-run model below re-presses into the wall each
+      // substep (magnet-snap) so the player sticks instead of bouncing off.
+      const vn =
+        this.vel.x * this.wallNormal.x + this.vel.z * this.wallNormal.z;
+      this.vel.x -= this.wallNormal.x * vn;
+      this.vel.z -= this.wallNormal.z * vn;
+      this.vel.y = clamp(this.vel.y, -1.0, 1.5);
+      this.wallRunExitGrace = 0;
+      this.addMomentum(0.12, TUNING.momentumWallRunFloor);
     }
     if (this.wallRunning) {
       this.wallrunTimer -= dt;
       if (
         this.wallrunTimer <= 0 ||
         !hasDir ||
-        parallelSpeed < 3.5 ||
+        parallelSpeed < TUNING.wallRunExitParallelSpeed ||
         this.grounded ||
         jumped
       ) {
         this.wallRunning = false;
+        // Natural exit (wall ended / timer / too slow): grace gravity so
+        // leaving the wall does not punish with an instant sink.
+        if (!jumped && !this.grounded) {
+          this.wallRunExitGrace = TUNING.wallRunExitGraceTime;
+        }
       }
     }
     this.wallSliding =
@@ -353,10 +477,13 @@ export class PlayerController {
         this.vel.y -= TUNING.gravityRise * 0.12 * dt;
         this.vel.y = clamp(this.vel.y, -1.2, 1.0);
       } else {
-        const g =
+        let g =
           (this.vel.y > 0 ? TUNING.gravityRise : TUNING.gravityFall) *
           this.gravityScale;
+        const inExitGrace = this.wallRunExitGrace > 0;
+        if (inExitGrace) g *= 0.35;
         this.vel.y -= g * dt;
+        if (inExitGrace) this.vel.y = Math.max(this.vel.y, -3.5);
         if (this.wallSliding) {
           this.vel.y = Math.max(this.vel.y, -TUNING.wallSlideFall);
         }
@@ -371,8 +498,15 @@ export class PlayerController {
 
     // 5) Horizontal velocity model.
     if (this.wallRunning && hasDir) {
+      // Target = runSpeed x max(momentum, wall-run floor) x wallRunMul
+      // (minimum 9.94 m/s). Excess along-speed (e.g. from a pad) is kept.
+      // The -normal*0.4 press is the magnet-snap, reapplied every substep.
       const along = this.vel.x * this._wallDir.x + this.vel.z * this._wallDir.z;
-      const targetAlong = Math.max(along, TUNING.wallRunSpeed);
+      const floorTarget =
+        TUNING.runSpeed *
+        Math.max(this.momentumMul, TUNING.momentumWallRunFloor) *
+        TUNING.wallRunMul;
+      const targetAlong = Math.max(along, floorTarget);
       const newAlong = moveToward(along, targetAlong, 30 * dt);
       this.vel.x = this._wallDir.x * newAlong - this.wallNormal.x * 0.4;
       this.vel.z = this._wallDir.z * newAlong - this.wallNormal.z * 0.4;
@@ -393,27 +527,50 @@ export class PlayerController {
       if (!this.grounded && wishMag < 0.05) {
         // Airborne with no wish: keep momentum.
       } else {
-        let targetSpeed = input.sprint
-          ? TUNING.sprintSpeed
-          : TUNING.walkSpeed;
-        if (this.crouching) targetSpeed *= TUNING.crouchFactor;
-        const tx = wishX * targetSpeed;
-        const tz = wishZ * targetSpeed;
-        const rate = this.grounded
-          ? wishMag > 0.05
-            ? TUNING.groundAccel
-            : TUNING.groundFriction
-          : TUNING.airAccel;
-        const dx = tx - this.vel.x;
-        const dz = tz - this.vel.z;
-        const d = Math.hypot(dx, dz);
-        const step = rate * dt;
-        if (d <= step) {
-          this.vel.x = tx;
-          this.vel.z = tz;
-        } else if (d > 0) {
-          this.vel.x += (dx / d) * step;
-          this.vel.z += (dz / d) * step;
+        // Auto-run model: runSpeed x min(momentum, effective cap). While
+        // crouching momentum is ignored entirely (plain crouch factor).
+        let targetSpeed: number;
+        if (this.crouching) {
+          targetSpeed = TUNING.runSpeed * TUNING.crouchFactor;
+        } else {
+          targetSpeed =
+            TUNING.runSpeed *
+            Math.min(this.momentumMul, this.effectiveCap());
+        }
+        if (!this.grounded) {
+          // Air steering preserves speed: steer toward the wish direction
+          // at whatever speed the player already has (or the capped target
+          // if faster), never dragging excess speed down to the cap.
+          const desiredSpeed = Math.max(this.speed, targetSpeed);
+          const tx = wishX * desiredSpeed;
+          const tz = wishZ * desiredSpeed;
+          const dx = tx - this.vel.x;
+          const dz = tz - this.vel.z;
+          const d = Math.hypot(dx, dz);
+          const step = TUNING.airAccel * dt;
+          if (d <= step) {
+            this.vel.x = tx;
+            this.vel.z = tz;
+          } else if (d > 0) {
+            this.vel.x += (dx / d) * step;
+            this.vel.z += (dz / d) * step;
+          }
+        } else {
+          const tx = wishX * targetSpeed;
+          const tz = wishZ * targetSpeed;
+          const rate =
+            wishMag > 0.05 ? TUNING.groundAccel : TUNING.groundFriction;
+          const dx = tx - this.vel.x;
+          const dz = tz - this.vel.z;
+          const d = Math.hypot(dx, dz);
+          const step = rate * dt;
+          if (d <= step) {
+            this.vel.x = tx;
+            this.vel.z = tz;
+          } else if (d > 0) {
+            this.vel.x += (dx / d) * step;
+            this.vel.z += (dz / d) * step;
+          }
         }
       }
     }
@@ -431,8 +588,14 @@ export class PlayerController {
     }
     this.grounded = groundedNow;
     this.standingOnName = groundedNow ? this._landedName : '';
-    if (groundedNow && !this._wasGrounded && vyBeforeAxes < -1) {
-      this.onLand?.(clamp(-vyBeforeAxes / 18, 0, 1));
+    if (groundedNow && !this._wasGrounded) {
+      // Landing restarts the rejump window and grants a stable grace
+      // before grounded momentum decay starts eating the tier.
+      this.timeSinceLand = 0;
+      this.refreshStable();
+      if (vyBeforeAxes < -1) {
+        this.onLand?.(clamp(-vyBeforeAxes / 18, 0, 1));
+      }
     }
 
     // 7) Triggers / fall handling / label.
@@ -450,7 +613,9 @@ export class PlayerController {
           ? 'SLIDING!'
           : this.doubleFlash > 0
             ? 'DOUBLE JUMP!'
-            : '';
+            : this.flowActive
+              ? 'FLOW'
+              : '';
   }
 
   private doWallJump(): void {
@@ -463,8 +628,10 @@ export class PlayerController {
     this.vel.y = TUNING.wallJumpUp;
     this.inputLock = TUNING.wallInputLock;
     this.wallRunning = false;
+    this.wallRunExitGrace = 0;
     this.wallCoyote = 0;
     this.jumpCutDone = false;
+    this.addMomentum(0.15, 1.35);
     this.onWallJump?.();
   }
 
@@ -487,7 +654,7 @@ export class PlayerController {
 
   private probeWall(): void {
     this.hasWall = false;
-    const exp = 0.14;
+    const exp = TUNING.wallProbeExpand;
     this._pBox.min.set(
       this.feet.x - PLAYER_HALF - exp,
       this.feet.y + 0.1,
@@ -672,10 +839,18 @@ export class PlayerController {
     this.eyeH += (eyeTarget - this.eyeH) * Math.min(1, dt * 10);
 
     const sp = this.speed;
-    const fovTarget =
-      sp >= 6.8 || this.wallRunning
-        ? TUNING.fovBase + TUNING.fovKick
-        : TUNING.fovBase;
+    // FOV kick by momentum tier (spec §6.7): run / chain / high / FLOW.
+    let kick = 0;
+    if (this.flowActive) {
+      kick = TUNING.fovKickFlow;
+    } else if (this.momentumMul >= 1.45) {
+      kick = TUNING.fovKickHigh;
+    } else if (this.momentumMul >= TUNING.momentumWallRunFloor) {
+      kick = TUNING.fovKickChain;
+    } else if (sp > 1.0 || this.wallRunning) {
+      kick = TUNING.fovKickRun;
+    }
+    const fovTarget = TUNING.fovBase + kick;
     this.fov += (fovTarget - this.fov) * Math.min(1, dt * 8);
 
     if (this.grounded && sp > 0.5) {

@@ -1,5 +1,3 @@
-export type SprintMode = 'stick' | 'pad';
-
 export interface Settings {
   /** Look sensitivity multiplier (0.4 .. 2.2). */
   sens: number;
@@ -7,12 +5,6 @@ export interface Settings {
   quality: 'high' | 'low';
   volume: number;
   muted: boolean;
-  /**
-   * Touch sprint scheme:
-   * - 'stick': push the floating joystick to its rim to sprint (original).
-   * - 'pad': dedicated LARI button; the joystick never sprints.
-   */
-  sprintMode: SprintMode;
 }
 
 export interface Progress {
@@ -37,7 +29,6 @@ const DEFAULTS: SaveData = {
     quality: 'high',
     volume: 0.9,
     muted: false,
-    sprintMode: 'stick',
   },
   progress: {
     unlockedMax: 0,
@@ -53,8 +44,17 @@ export function loadSave(): SaveData {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return structuredClone(DEFAULTS);
     const parsed = JSON.parse(raw) as Partial<SaveData>;
+    // Pick known settings fields explicitly: fields from older saves that
+    // are no longer part of Settings are simply ignored.
+    const ps: Partial<Settings> = parsed.settings ?? {};
     return {
-      settings: { ...DEFAULTS.settings, ...(parsed.settings ?? {}) },
+      settings: {
+        sens: ps.sens ?? DEFAULTS.settings.sens,
+        invertY: ps.invertY ?? DEFAULTS.settings.invertY,
+        quality: ps.quality ?? DEFAULTS.settings.quality,
+        volume: ps.volume ?? DEFAULTS.settings.volume,
+        muted: ps.muted ?? DEFAULTS.settings.muted,
+      },
       progress: { ...DEFAULTS.progress, ...(parsed.progress ?? {}) },
     };
   } catch {

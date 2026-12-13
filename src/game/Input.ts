@@ -1,9 +1,10 @@
+import { TUNING } from './constants';
+
 export interface InputState {
-  /** Strafe: -1 left .. +1 right. */
+  /** Strafe: -1 left .. +1 right. Direction only; magnitude is not a speed choice. */
   moveX: number;
-  /** Forward: -1 back .. +1 forward. */
+  /** Forward: -1 back .. +1 forward. Direction only; magnitude is not a speed choice. */
   moveY: number;
-  sprint: boolean;
   crouchHeld: boolean;
   jumpHeld: boolean;
   /** Set on jump press; PlayerController consumes it. */
@@ -38,9 +39,6 @@ export class Input {
   private lookLY = 0;
   private btnJumpHeld = false;
   private btnDownHeld = false;
-  private btnRunHeld = false;
-  /** 'stick': joystick-to-rim sprints. 'pad': joystick never sprints. */
-  sprintMode: 'stick' | 'pad' = 'stick';
 
   private canvas: HTMLCanvasElement | null = null;
   private joyZone: HTMLElement | null = null;
@@ -109,7 +107,6 @@ export class Input {
 
     this.attachJoystick();
     this.attachButtons();
-    this.attachRunButton();
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
@@ -207,22 +204,6 @@ export class Input {
     }
   }
 
-  private attachRunButton(): void {
-    const btnRun = document.getElementById('btn-run');
-    if (!btnRun) return;
-    btnRun.addEventListener('pointerdown', (e) => {
-      this.btnRunHeld = true;
-      btnRun.setPointerCapture(e.pointerId);
-      e.preventDefault();
-    });
-    const off = () => {
-      this.btnRunHeld = false;
-    };
-    btnRun.addEventListener('pointerup', off);
-    btnRun.addEventListener('pointercancel', off);
-    btnRun.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
-
   requestLock(): void {
     if (this.isTouch || !this.canvas) return;
     try {
@@ -252,23 +233,23 @@ export class Input {
       (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
       (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     if (this.joyId !== -1) {
-      mx += this.joyX;
-      my += this.joyY;
+      // Touch deadzone: a barely-drifted stick contributes nothing. Above
+      // the deadzone the magnitude is passed through and PlayerController
+      // normalizes the wish direction (auto-run is always full speed).
+      const joyMag = Math.hypot(this.joyX, this.joyY);
+      if (joyMag >= TUNING.joyDeadzone) {
+        mx += this.joyX;
+        my += this.joyY;
+      }
     }
     const len = Math.hypot(mx, my);
     if (len > 1) {
       mx /= len;
       my /= len;
     }
-    const joyMag = this.joyId !== -1 ? Math.hypot(this.joyX, this.joyY) : 0;
     const state: InputState = {
       moveX: mx,
       moveY: my,
-      sprint:
-        this.keys.has('ShiftLeft') ||
-        this.keys.has('ShiftRight') ||
-        this.btnRunHeld ||
-        (this.sprintMode === 'stick' && joyMag > 0.92),
       crouchHeld:
         this.keys.has('ControlLeft') ||
         this.keys.has('ControlRight') ||

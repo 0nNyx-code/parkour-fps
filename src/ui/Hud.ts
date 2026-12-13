@@ -1,7 +1,11 @@
 export function formatTime(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = sec - m * 60;
-  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+  const safe = Math.max(0, sec);
+  const totalCs = Math.round(safe * 100);
+  const m = Math.floor(totalCs / 6000);
+  const rem = totalCs - m * 6000;
+  const s = Math.floor(rem / 100);
+  const cs = rem % 100;
+  return `${m}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
 
 const CHECKPOINT_LABELS: Record<string, string> = {
@@ -23,9 +27,13 @@ export class Hud {
   private stateEl = document.getElementById('hud-state')!;
   private speedEl = document.getElementById('hud-speed')!;
   private speedFill = document.getElementById('hud-speedbar-fill')!;
+  private momentumEl = document.getElementById('hud-momentum');
+  private flowEl = document.getElementById('hud-flow');
+  private distEl = document.getElementById('hud-dist');
   private pauseBtn = document.getElementById('btn-pause')!;
   private lastState = '';
   private msgTimer: number | undefined;
+  private lastMomentumKey = '';
 
   onPauseClick(handler: () => void): void {
     this.pauseBtn.addEventListener('click', handler);
@@ -39,14 +47,42 @@ export class Hud {
     this.levelEl.textContent = text;
   }
 
-  setGems(collected: number, total: number): void {
-    this.gemsEl.textContent = `💎 ${collected}/${total}`;
+  /** Jarak ke finish (m). Opsional: elemen tetap sembunyi sampai dipanggil. */
+  setDistance(meters: number): void {
+    if (!this.distEl) return;
+    this.distEl.hidden = false;
+    this.distEl.textContent = `◆ ${Math.round(Math.max(0, meters))} m`;
   }
 
+  setGems(collected: number, total: number): void {
+    this.gemsEl.textContent = `○ ${collected}/${total}`;
+  }
+
+  /**
+   * Speedbar momentum: m01 = fraksi 0..1, flow = tier atas saja,
+   * speedMs dipakai untuk label angka + sembunyi saat diam.
+   */
+  setMomentum(m01: number, flow: boolean, speedMs: number): void {
+    const clamped = Math.min(1, Math.max(0, Number.isFinite(m01) ? m01 : 0));
+    const idle = speedMs < 0.4;
+    const showFlow = flow && !idle;
+    const pct = (clamped * 100).toFixed(1);
+    const speedTxt = `${speedMs.toFixed(1)} m/s`;
+    const key = `${pct}|${speedTxt}|${showFlow ? 1 : 0}|${idle ? 1 : 0}`;
+    if (key === this.lastMomentumKey) return;
+    this.lastMomentumKey = key;
+    this.speedFill.style.width = `${pct}%`;
+    this.speedEl.textContent = speedTxt;
+    if (this.momentumEl) {
+      this.momentumEl.classList.toggle('is-idle', idle);
+      this.momentumEl.classList.toggle('is-flow', showFlow);
+    }
+    if (this.flowEl) this.flowEl.hidden = !showFlow;
+  }
+
+  /** Kompat lama: label kecepatan + bar. Pemanggil baru memakai setMomentum. */
   setSpeed(v: number): void {
-    this.speedEl.textContent = `${v.toFixed(1)} m/s`;
-    const pct = Math.min(100, Math.max(0, (v / 16) * 100));
-    this.speedFill.style.width = `${pct.toFixed(1)}%`;
+    this.setMomentum(Math.min(1, Math.max(0, v / 16)), false, v);
   }
 
   setState(label: string): void {
@@ -58,7 +94,7 @@ export class Hud {
 
   setCheckpoint(name: string): void {
     const label = CHECKPOINT_LABELS[name] ?? name;
-    this.cpEl.textContent = `Checkpoint: ${label}`;
+    this.cpEl.textContent = `◆ ${label}`;
   }
 
   showMessage(text: string, ms = 2200): void {

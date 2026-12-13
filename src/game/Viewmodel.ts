@@ -37,21 +37,27 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+/** Wrap an angle delta to [-PI, PI] so look deltas across the yaw seam stay small. */
+function wrapPi(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
 /**
  * First-person arms/hands, fully procedural (capsules + boxes, no model
- * files). Rendered in a separate scene with its own fixed-FOV camera
- * (research verdict: two-scene + clearDepth, vm FOV 58) so the hands never
- * clip into walls and never stretch when the world FOV kicks.
+ * files). Pattern A: the arm root is a child of the world camera (see
+ * attachTo), so the hands inherit camera rotation, FOV and bob exactly —
+ * one scene, one pass, no separate view rig. Sway is local: the arms
+ * trail fast look movement by a clamped, damped rotation.
  *
  * Rig per arm: shoulder → elbow → wrist → palm/fingers/thumb, hanging
  * down -Y at bind pose. shoulder.rotation.x swings forward (+), .z
  * abducts outward (side-signed), elbow.rotation.x bends forward (+).
  * Poses are damped toward per-state targets (run swing on the shared
  * run phase, wall-side reach, slide trail-back, air spread).
+ * Near a wall the whole rig shrinks and drops a little (damped) so the
+ * hands do not clip through it.
  */
 export class Viewmodel {
-  private scene = new THREE.Scene();
-  private camera: THREE.PerspectiveCamera;
   private root = new THREE.Group();
   private arms: ArmRig[] = [];
 
@@ -63,15 +69,10 @@ export class Viewmodel {
   private lagPitch = 0;
   private landDip = 0;
   private landDipVel = 0;
+  /** 0 = normal size/height, 1 = wall-proximity shrink/drop. Damped. */
+  private wallShrink = 0;
 
   constructor() {
-    this.camera = new THREE.PerspectiveCamera(58, 1, 0.01, 5);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x333844, 1.15));
-    const dir = new THREE.DirectionalLight(0xfff2e0, 1.7);
-    dir.position.set(0.4, 0.9, 0.2);
-    this.scene.add(dir);
-    this.scene.add(dir.target);
-
     const sleeve = new THREE.MeshStandardMaterial({
       color: 0xc8541a,
       roughness: 0.85,
@@ -171,8 +172,18 @@ export class Viewmodel {
 
     this.arms = [buildArm(1), buildArm(-1)];
     for (const arm of this.arms) this.root.add(arm.shoulder);
+    // Base scale from the old rig; update() re-derives it every frame
+    // (base x wall-proximity shrink factor).
     this.root.scale.setScalar(1.15);
-    this.scene.add(this.root);
+  }
+
+  /**
+   * Parent the arm rig to the world camera. Object3D allows one parent
+   * only, so add() also detaches any previous parent. The camera itself
+   * must be in the scene graph for the arms to be drawn.
+   */
+  attachTo(camera: THREE.Camera): void {
+    camera.add(this.root);
   }
 
   setVisible(v: boolean): void {
@@ -255,12 +266,13 @@ export class Viewmodel {
     if (s.grounded && s.speed > 0.5) this.phase = s.runPhase;
     const amt = s.grounded ? clamp((s.speed - 0.5) / 6.5, 0, 1) : 0;
 
-    // Look lag spring (arms trail fast turns).
+    // Local look sway (arms trail fast turns). Deltas are wrapped to
+    // [-PI, PI] first, so crossing the yaw seam never spikes the rig.
     if (dt > 0.0001) {
-      const yawVel = (s.yaw - this.prevYaw) / dt;
-      const pitchVel = (s.pitch - this.prevPitch) / dt;
-      const targetYaw = clamp(-yawVel * 0.045, -0.14, 0.14);
-      const targetPitch = clamp(pitchVel * 0.04, -0.1, 0.1);
+      const yawVel = wrapPi(s.yaw - this.prevYaw) / dt;
+      const pitchVel = wrapPi(s.pitch - this.prevPitch) / dt;
+      const targetYaw = clamp(-yawVel * 0.045, -0.06, 0.06);
+      const targetPitch = clamp(pitchVel * 0.04, -0.06, 0.06);
       const k = 1 - Math.exp(-10 * dt);
       this.lagYaw += (targetYaw - this.lagYaw) * k;
       this.lagPitch += (targetPitch - this.lagPitch) * k;
@@ -269,6 +281,15 @@ export class Viewmodel {
     this.prevPitch = s.pitch;
     this.root.rotation.y = this.lagYaw;
     this.root.rotation.x = -this.lagPitch;
+
+    // Wall-proximity clip mitigation: while wall-running/sliding or a
+    // wall is engaged on either side, shrink the rig to x0.82 of base
+    // and drop it 0.03 (both damped, frame-rate independent).
+    const wallNear =
+      s.wallRunning || s.wallSliding || Math.abs(s.wallSide) > 0.2;
+    const kWall = 1 - Math.exp(-10 * dt);
+    this.wallShrink += ((wallNear ? 1 : 0) - this.wallShrink) * kWall;
+    this.root.scale.setScalar(1.15 * (1 + (0.82 - 1) * this.wallShrink));
 
     // Landing dip spring.
     const springAcc = -this.landDip * 110 - this.landDipVel * 11;
@@ -286,7 +307,7 @@ export class Viewmodel {
       this.root.position.x *= 0.9;
     }
     if (s.sliding) bobY -= 0.03;
-    this.root.position.y = bobY - this.landDip;
+    this.root.position.y = bobY - this.landDip - 0.03 * this.wallShrink;
 
     // Pose blending per arm.
     const kPose = 1 - Math.exp(-16 * dt);
@@ -303,15 +324,5 @@ export class Viewmodel {
       arm.wrist.rotation.x = p.wrX;
       arm.fingers.rotation.x = p.curl * 0.9;
     }
-  }
-
-  /** Call after rendering the world: clears depth, draws the arms. */
-  render(renderer: THREE.WebGLRenderer, worldCamera: THREE.PerspectiveCamera): void {
-    if (!this.root.visible) return;
-    this.camera.aspect = worldCamera.aspect;
-    this.camera.quaternion.copy(worldCamera.quaternion);
-    this.camera.updateProjectionMatrix();
-    renderer.clearDepth();
-    renderer.render(this.scene, this.camera);
   }
 }

@@ -30,7 +30,15 @@ const SCREEN_ELEMENTS: Record<ScreenId, string> = {
 };
 
 function starsText(n: number): string {
-  return '★'.repeat(n) + '☆'.repeat(3 - n);
+  return '◆'.repeat(n) + '◇'.repeat(3 - n);
+}
+
+function pipsHtml(n: number): string {
+  let out = '';
+  for (let i = 0; i < 3; i++) {
+    out += i < n ? '<span class="pip-on">◆</span>' : '<span class="pip-off">◇</span>';
+  }
+  return out;
 }
 
 /** All overlay screens: main menu, level select, settings, help, pause, complete. */
@@ -68,10 +76,10 @@ export class Screens {
       this.save.progress.best[level.id] !== undefined &&
       last === LEVELS.length - 1;
     btn.textContent = finishedAll
-      ? '▶ MAIN LAGI — Sky Tower'
-      : `▶ MAIN — ${level.name}`;
+      ? 'MAIN LAGI — Sky Tower'
+      : `MAIN — ${level.name}`;
     const muteBtn = document.getElementById('btn-mute-menu') as HTMLButtonElement;
-    muteBtn.textContent = this.save.settings.muted ? '🔇 Mati' : '🔊 Suara';
+    muteBtn.textContent = this.save.settings.muted ? 'Suara — Mati' : 'Suara — Hidup';
   }
 
   private renderLevelGrid(): void {
@@ -84,19 +92,25 @@ export class Screens {
       const gems = this.save.progress.gems[level.id] ?? 0;
       const card = document.createElement('button');
       card.type = 'button';
+      const isCurrent = i === this.save.progress.lastLevel && !locked;
       card.className =
-        'level-card' + (locked ? ' locked' : '') + (i === this.save.progress.lastLevel && !locked ? ' current' : '');
-      card.style.borderLeft = `6px solid ${level.accent}`;
+        'level-card' + (locked ? ' locked' : '') + (isCurrent ? ' current' : '');
       card.disabled = locked;
+      card.setAttribute(
+        'aria-label',
+        locked
+          ? `Level ${i + 1}, ${level.name}, terkunci`
+          : `Level ${i + 1}, ${level.name}, pip ${stars} dari 3${best !== undefined ? `, terbaik ${formatTime(best)}` : ''}`,
+      );
       const meta = locked
-        ? '🔒 Selesaikan level sebelumnya'
+        ? 'TERKUNCI — selesaikan level sebelumnya'
         : best !== undefined
-          ? `${starsText(stars)} · Terbaik ${formatTime(best)} · 💎 ${gems} · Par ${formatTime(level.parTime)}`
-          : `Par ${formatTime(level.parTime)} · 3★ di bawah ${formatTime(level.parTime * 0.7)}`;
+          ? `Terbaik ${formatTime(best)} · Orb ${gems} · Par ${formatTime(level.parTime)}`
+          : `Par ${formatTime(level.parTime)} · 3 pip di bawah ${formatTime(level.parTime * 0.7)}`;
       card.innerHTML = `
-        <div class="level-name">${locked ? '🔒 ' : ''}Level ${i + 1} — ${level.name}</div>
-        <div class="level-sub">${level.sub}</div>
-        <div class="level-meta">${meta}</div>`;
+        <span class="level-topline"><span class="level-swatch" style="background:${level.accent}" aria-hidden="true"></span><span class="level-name">Level ${i + 1} — ${level.name}</span>${isCurrent ? '<span class="level-tag">Terakhir</span>' : ''}<span class="level-pips" aria-hidden="true">${locked ? '' : pipsHtml(stars)}</span></span>
+        <span class="level-sub">${level.sub}</span>
+        <span class="level-meta">${meta}</span>`;
       card.addEventListener('click', () => {
         if (!locked) this.cb.onPlayLevel(i);
       });
@@ -121,11 +135,13 @@ export class Screens {
     (document.getElementById('complete-time')!).textContent = formatTime(args.time);
     (document.getElementById('complete-best')!).textContent = args.isNewBest
       ? args.best !== args.time
-        ? `🏆 Rekor baru! (sebelumnya ${formatTime(args.best)})`
-        : '🏆 Rekor baru!'
+        ? `Rekor baru! Sebelumnya ${formatTime(args.best)}`
+        : 'Rekor baru!'
       : `Terbaik: ${formatTime(args.best)} · Par: ${formatTime(level.parTime)}`;
     (document.getElementById('complete-gems')!).textContent =
-      `💎 Orb terkumpul: ${args.gems}/${args.totalOrbs}`;
+      `Orb terkumpul: ${args.gems}/${args.totalOrbs}`;
+    const stamp = document.getElementById('complete-stamp');
+    if (stamp) stamp.hidden = !args.isNewBest;
     const nextBtn = document.getElementById('btn-next') as HTMLButtonElement;
     nextBtn.style.display =
       args.levelIndex < LEVELS.length - 1 ? '' : 'none';
@@ -144,8 +160,6 @@ export class Screens {
     sound.checked = !s.muted;
     invert.checked = s.invertY;
     quality.value = s.quality;
-    const sprintMode = document.getElementById('set-sprint-mode') as HTMLSelectElement;
-    sprintMode.value = s.sprintMode;
     this.updateSettingLabels();
     this.refreshMenu();
   }
@@ -224,10 +238,6 @@ export class Screens {
     });
     (byId('set-quality') as HTMLSelectElement).addEventListener('change', (e) => {
       this.save.settings.quality = (e.target as HTMLSelectElement).value as Settings['quality'];
-      this.applySettings();
-    });
-    (byId('set-sprint-mode') as HTMLSelectElement).addEventListener('change', (e) => {
-      this.save.settings.sprintMode = (e.target as HTMLSelectElement).value as Settings['sprintMode'];
       this.applySettings();
     });
 

@@ -24,6 +24,8 @@ export interface LevelConfig {
   parTime: number;
   /** Accent colour for level-select cards / UI. */
   accent: string;
+  /** Per-level momentum ceiling (spec §6.1 anti-overshoot table). */
+  momentumCap?: number;
   movers: MoverConfig[];
   jumpPads: Record<string, number>;
   boostPads: Record<string, { speed: number; dir: [number, number, number] }>;
@@ -44,6 +46,7 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level1.glb',
     parTime: 75,
     accent: '#ff6a1a',
+    momentumCap: 1.35,
     movers: [],
     jumpPads: { jumppad_1: 10.5 },
     boostPads: { boost_1: { speed: 12, dir: FWD } },
@@ -56,7 +59,8 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level2.glb',
     parTime: 95,
     accent: '#ffb03a',
-    movers: [{ name: 'mover_1', axis: 'z', distance: 4, speed: 0.55, phase: 0 }],
+    momentumCap: 1.5,
+    movers: [{ name: 'mover_1', axis: 'z', distance: 3.0, speed: 0.55, phase: 0 }],
     jumpPads: { jumppad_1: 11.5 },
     boostPads: { boost_1: { speed: 12, dir: FWD } },
     hazards: { hazard_1: { speed: 1.4 } },
@@ -68,6 +72,7 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level3.glb',
     parTime: 115,
     accent: '#b18cff',
+    momentumCap: 1.65,
     movers: [{ name: 'mover_1', axis: 'y', distance: 2.6, speed: 0.55, phase: 0 }],
     jumpPads: { jumppad_1: 13 },
     boostPads: {
@@ -83,6 +88,7 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level4.glb',
     parTime: 100,
     accent: '#ffd23a',
+    momentumCap: 1.4,
     movers: [
       { name: 'mover_1', axis: 'z', distance: 3.5, speed: 0.5, phase: 0 },
       { name: 'mover_2', axis: 'x', distance: 3.5, speed: 0.45, phase: 1.2 },
@@ -99,6 +105,7 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level5.glb',
     parTime: 85,
     accent: '#35e0ff',
+    momentumCap: 1.85,
     movers: [],
     jumpPads: {},
     boostPads: {
@@ -116,6 +123,7 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level6.glb',
     parTime: 105,
     accent: '#7dffb0',
+    momentumCap: 1.65,
     movers: [],
     jumpPads: { jumppad_1: 7, jumppad_2: 12 },
     boostPads: {},
@@ -129,12 +137,13 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level7.glb',
     parTime: 110,
     accent: '#ff4d6d',
+    momentumCap: 1.45,
     movers: [],
     jumpPads: {},
     boostPads: {},
     hazards: {
       hazard_1: { speed: 1.1 },
-      hazard_2: { speed: 2.2 },
+      hazard_2: { speed: 1.7 },
     },
     lasers: {
       laser_1: { period: 2.4, onTime: 1.5, phase: 0 },

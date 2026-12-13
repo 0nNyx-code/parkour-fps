@@ -7,6 +7,7 @@ import { Viewmodel } from './game/Viewmodel';
 import type { VmState } from './game/Viewmodel';
 import { Legs } from './game/Legs';
 import type { LegsState } from './game/Legs';
+import { createSky, SKY_PRESETS } from './game/Sky';
 import { Sfx } from './game/Sfx';
 import { LEVELS, starsForTime } from './game/levels';
 import { loadSave, writeSave } from './game/progress';
@@ -49,9 +50,11 @@ renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
 container.appendChild(renderer.domElement);
 
+const skyPreset = SKY_PRESETS.redDusk;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8fb8dd);
-scene.fog = new THREE.Fog(0xa8c6e0, 70, 230);
+scene.background = new THREE.Color(skyPreset.fog);
+scene.fog = new THREE.Fog(skyPreset.fog, 70, 230);
+const sky = createSky(scene, skyPreset);
 
 const camera = new THREE.PerspectiveCamera(
   75,
@@ -61,22 +64,31 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.set(0, 4, 6);
 camera.lookAt(0, 1, -10);
+scene.add(camera);
 
-scene.add(new THREE.HemisphereLight(0xdfeaff, 0x4a5a3a, 0.95));
-const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+scene.add(
+  new THREE.HemisphereLight(
+    skyPreset.hemiSky,
+    skyPreset.hemiGround,
+    skyPreset.hemiIntensity,
+  ),
+);
+const sun = new THREE.DirectionalLight(skyPreset.sunColor, skyPreset.sunIntensity);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -20;
-sun.shadow.camera.right = 20;
-sun.shadow.camera.top = 20;
-sun.shadow.camera.bottom = -20;
+sun.shadow.camera.left = -26;
+sun.shadow.camera.right = 26;
+sun.shadow.camera.top = 26;
+sun.shadow.camera.bottom = -26;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 90;
 sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
 scene.add(sun);
 scene.add(sun.target);
 
 const viewmodel = new Viewmodel();
+viewmodel.attachTo(camera);
 const legs = new Legs(scene);
 
 let player: PlayerController | null = null;
@@ -91,6 +103,7 @@ let footstepAcc = 0;
 
 const _pb = new THREE.Box3();
 const _pc = new THREE.Vector3();
+const _finishC = new THREE.Vector3();
 
 function applySettings(s: Settings): void {
   Object.assign(save.settings, s);
@@ -101,11 +114,10 @@ function applySettings(s: Settings): void {
     player.sensMul = s.sens;
     player.invertY = s.invertY;
   }
-  input.sprintMode = s.sprintMode;
-  document.body.classList.toggle('pad-mode', s.sprintMode === 'pad');
   const high = s.quality === 'high';
   renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
   sun.castShadow = high;
+  sky.setSkylineVisible(high);
 }
 
 const screens = new Screens(save, {
@@ -196,6 +208,7 @@ async function loadLevelIndex(index: number): Promise<boolean> {
     player = new PlayerController(data);
     player.sensMul = save.settings.sens;
     player.invertY = save.settings.invertY;
+    player.setMomentumCap(cfg.momentumCap ?? 1.65);
     player.onCheckpoint = (name) => {
       hud.setCheckpoint(name);
       if (name !== 'cp_0') {
@@ -218,7 +231,7 @@ async function loadLevelIndex(index: number): Promise<boolean> {
     hud.setGems(0, data.totalOrbs);
     hud.setCheckpoint('cp_0');
     hud.setTime(0);
-    hud.setSpeed(0);
+    hud.setMomentum(0, false, 0);
     hud.setState('');
     player.applyCamera(camera);
     return true;
@@ -386,7 +399,7 @@ function updateZonesLasersCrumbles(dt: number): void {
     if (c.state === 'idle') {
       if (player.standingOnName === c.name) {
         c.state = 'warn';
-        c.timer = 0.6;
+        c.timer = c.name.includes('crumble_1') ? 0.9 : 0.75;
       }
     } else if (c.state === 'warn') {
       c.timer -= dt;
@@ -504,7 +517,17 @@ function animate(): void {
       updateZonesLasersCrumbles(dt);
       if (!player.finished) elapsed += dt;
       hud.setTime(elapsed);
-      hud.setSpeed(player.speed);
+      hud.setMomentum(
+        THREE.MathUtils.clamp((player.momentum - 1) / 0.85, 0, 1),
+        player.isFlowActive,
+        player.speed,
+      );
+      if (levelData.finishBox) {
+        levelData.finishBox.getCenter(_finishC);
+        hud.setDistance(
+          Math.hypot(_finishC.x - player.feet.x, _finishC.z - player.feet.z),
+        );
+      }
       hud.setState(player.stateLabel);
       if (player.grounded && player.speed > 2) {
         footstepAcc += player.speed * dt;
@@ -516,12 +539,13 @@ function animate(): void {
       sfx.setWind(player.speed);
     }
     sun.position.set(
-      player.feet.x + 14,
-      player.feet.y + 26,
-      player.feet.z + 8,
+      player.feet.x + sky.sunDir.x * 40,
+      player.feet.y + sky.sunDir.y * 40,
+      player.feet.z + sky.sunDir.z * 40,
     );
     sun.target.position.copy(player.feet);
     sun.target.updateMatrixWorld();
+    sky.update(player.feet);
   }
 
   if (player) {
@@ -566,7 +590,6 @@ function animate(): void {
 
   renderer.clear();
   renderer.render(scene, camera);
-  viewmodel.render(renderer, camera);
 }
 
 applySettings(save.settings);
