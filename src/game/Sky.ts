@@ -32,6 +32,7 @@ export interface SkyPreset {
   below: number;
   sunGlow: number;
   fog: number;
+  fogDensity: number;
   sunColor: number;
   sunIntensity: number;
   sunElevationDeg: number;
@@ -52,6 +53,7 @@ export const SKY_PRESETS: { redDusk: SkyPreset } = {
     below: 0x4a2733,
     sunGlow: 0xffb347,
     fog: 0xd97544,
+    fogDensity: 0.0032,
     sunColor: 0xff8a3d,
     sunIntensity: 2.8,
     sunElevationDeg: 18,

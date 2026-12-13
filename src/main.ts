@@ -8,6 +8,10 @@ import type { VmState } from './game/Viewmodel';
 import { Legs } from './game/Legs';
 import type { LegsState } from './game/Legs';
 import { createSky, SKY_PRESETS } from './game/Sky';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sfx } from './game/Sfx';
 import { LEVELS, starsForTime } from './game/levels';
 import { loadSave, writeSave } from './game/progress';
@@ -53,7 +57,7 @@ container.appendChild(renderer.domElement);
 const skyPreset = SKY_PRESETS.redDusk;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(skyPreset.fog);
-scene.fog = new THREE.Fog(skyPreset.fog, 70, 230);
+scene.fog = new THREE.FogExp2(skyPreset.fog, skyPreset.fogDensity);
 const sky = createSky(scene, skyPreset);
 
 const camera = new THREE.PerspectiveCamera(
@@ -92,6 +96,21 @@ const viewmodel = new Viewmodel();
 viewmodel.attachTo(camera);
 const legs = new Legs(scene);
 
+// Motion blur via AfterimagePass (official three.js pattern: RenderPass ->
+// AfterimagePass -> OutputPass). MSAA lives on the composer target because
+// renderer antialias only applies to the default framebuffer.
+const composerSize = renderer.getDrawingBufferSize(new THREE.Vector2());
+const composerTarget = new THREE.WebGLRenderTarget(composerSize.x, composerSize.y, {
+  type: THREE.HalfFloatType,
+  samples: Math.min(4, renderer.capabilities.maxSamples),
+});
+const composer = new EffectComposer(renderer, composerTarget);
+composer.addPass(new RenderPass(scene, camera));
+const afterimagePass = new AfterimagePass(0);
+composer.addPass(afterimagePass);
+composer.addPass(new OutputPass());
+composer.setSize(window.innerWidth, window.innerHeight);
+
 let player: PlayerController | null = null;
 let levelData: LevelData | null = null;
 let levelIndex = 0;
@@ -107,6 +126,9 @@ let footstepAcc = 0;
 const _pb = new THREE.Box3();
 const _pc = new THREE.Vector3();
 const _finishC = new THREE.Vector3();
+let prevYawBlur = 0;
+let prevPitchBlur = 0;
+let blurDamp = 0;
 
 // --- Adaptive quality: dynamic pixel ratio + staged degradation ---
 // EMA frame-time (model-viewer style, clamped), asymmetric cooldowns,
@@ -137,7 +159,10 @@ function applyShadowMapSize(px: number): void {
 
 function applyQualityStep(): void {
   const pr = qStep >= 4 ? 1 : Math.min(ceilingPR, PR_LADDER[qStep]);
-  if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+  if (renderer.getPixelRatio() !== pr) {
+    renderer.setPixelRatio(pr);
+    composer.setPixelRatio(pr);
+  }
   sky.setSkylineVisible(qualityHigh && qStep < 5);
   if (levelData) levelData.glows.visible = qStep < 5;
   sun.castShadow = qualityHigh && qStep < 6;
@@ -713,8 +738,34 @@ function animate(): void {
     legs.update(dt, legsState);
   }
 
-  renderer.clear();
-  renderer.render(scene, camera);
+  // Motion-blur damp follows speed + look velocity (afterimage trails).
+  let dampTarget = 0;
+  if (state === 'playing' && player) {
+    const speedNorm = THREE.MathUtils.clamp((player.speed - 7.2) / 6.1, 0, 1);
+    const dyaw = Math.atan2(
+      Math.sin(player.yaw - prevYawBlur),
+      Math.cos(player.yaw - prevYawBlur),
+    );
+    const dpitch = player.pitch - prevPitchBlur;
+    const angVel = dt > 0 ? Math.hypot(dyaw, dpitch) / dt : 0;
+    const lookNorm = THREE.MathUtils.clamp(angVel / 6, 0, 1);
+    dampTarget = Math.max(
+      speedNorm > 0 ? 0.55 + 0.35 * speedNorm : 0,
+      lookNorm * 0.45,
+    );
+  }
+  if (player) {
+    prevYawBlur = player.yaw;
+    prevPitchBlur = player.pitch;
+  }
+  blurDamp += (dampTarget - blurDamp) * Math.min(1, dt * 8);
+  afterimagePass.damp = blurDamp;
+  if (qualityHigh && qStep < 5) {
+    composer.render();
+  } else {
+    renderer.clear();
+    renderer.render(scene, camera);
+  }
   adaptiveFrame(performance.now());
 }
 
@@ -743,6 +794,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // Keep formatTime referenced for downstream tooling parity.
