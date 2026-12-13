@@ -24,6 +24,9 @@ const CHECKPOINT_LABELS: Record<string, string> = {
   cp_runway: 'Runway',
   cp_f3: 'Feri',
   cp_plat_a: 'Platform',
+  cp_teach: 'Wall-run',
+  cp_mid: 'Spiral',
+  cp_top: 'Puncak',
 };
 
 export class Hud {

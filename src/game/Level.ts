@@ -146,6 +146,76 @@ function glowSpriteMaterial(hex: number, opacity: number): THREE.SpriteMaterial 
   return m;
 }
 
+function seededRand(seedStart: number): () => number {
+  let s = seedStart >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/** Procedural surface textures (made in-code, zero external assets). */
+function makeSurfaceTexture(
+  size: number,
+  base: string,
+  speckDark: string,
+  speckLight: string,
+  seams: boolean,
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  const rnd = seededRand(size * 7 + 13);
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? speckDark : speckLight;
+    ctx.globalAlpha = 0.05 + rnd() * 0.1;
+    const r = 1 + rnd() * 2.2;
+    ctx.fillRect(rnd() * size, rnd() * size, r, r);
+  }
+  for (let i = 0; i < 14; i++) {
+    ctx.fillStyle = speckDark;
+    ctx.globalAlpha = 0.05 + rnd() * 0.05;
+    ctx.beginPath();
+    ctx.ellipse(rnd() * size, rnd() * size, 10 + rnd() * 30, 6 + rnd() * 18, rnd() * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (seams) {
+    ctx.strokeStyle = 'rgba(40,38,36,0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, size - 2, size - 2);
+    ctx.beginPath();
+    ctx.moveTo(size / 2, 0);
+    ctx.lineTo(size / 2, size);
+    ctx.moveTo(0, size / 2);
+    ctx.lineTo(size, size / 2);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+let concreteSurfaceTex: THREE.Texture | null = null;
+let darkSurfaceTex: THREE.Texture | null = null;
+function surfaceTextureFor(materialName: string): THREE.Texture | null {
+  if (materialName === 'concrete') {
+    concreteSurfaceTex ??= makeSurfaceTexture(256, '#cfd0d2', '#8f9296', '#f2f2f0', true);
+    return concreteSurfaceTex;
+  }
+  if (materialName === 'dark') {
+    darkSurfaceTex ??= makeSurfaceTexture(256, '#8b8d90', '#5f6165', '#b9bbbd', false);
+    return darkSurfaceTex;
+  }
+  return null;
+}
+
 function cloneMaterial(mesh: THREE.Mesh): THREE.MeshStandardMaterial {
   const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   const cloned = (mats[0] as THREE.MeshStandardMaterial).clone();
@@ -203,6 +273,15 @@ export async function loadLevel(
       !flatFx && !n.startsWith('orb_') && !n.startsWith('lowgrav_');
     obj.receiveShadow =
       !n.startsWith('orb_') && !n.startsWith('lowgrav_') && !n.startsWith('laser_');
+    const mats0 = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const m of mats0) {
+      const sm = m as THREE.MeshStandardMaterial;
+      const tex = surfaceTextureFor(sm.name);
+      if (tex && !sm.map) {
+        sm.map = tex;
+        sm.needsUpdate = true;
+      }
+    }
     obj.updateWorldMatrix(true, false);
     const box = new THREE.Box3().setFromObject(obj, true);
     found.push({ name: obj.name, mesh: obj, box });
