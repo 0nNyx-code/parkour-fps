@@ -42,13 +42,19 @@ export class Hud {
   private lastState = '';
   private msgTimer: number | undefined;
   private lastMomentumKey = '';
+  private lastTimeStr = '';
+  private lastDistInt = -1;
 
   onPauseClick(handler: () => void): void {
     this.pauseBtn.addEventListener('click', handler);
   }
 
   setTime(sec: number): void {
-    this.timeEl.textContent = formatTime(sec);
+    const t = formatTime(sec);
+    if (t !== this.lastTimeStr) {
+      this.lastTimeStr = t;
+      this.timeEl.textContent = t;
+    }
   }
 
   setLevel(text: string): void {
@@ -58,8 +64,11 @@ export class Hud {
   /** Jarak ke finish (m). Opsional: elemen tetap sembunyi sampai dipanggil. */
   setDistance(meters: number): void {
     if (!this.distEl) return;
+    const m = Math.round(Math.max(0, meters));
+    if (m === this.lastDistInt && !this.distEl.hidden) return;
+    this.lastDistInt = m;
     this.distEl.hidden = false;
-    this.distEl.textContent = `◆ ${Math.round(Math.max(0, meters))} m`;
+    this.distEl.textContent = `◆ ${m} m`;
   }
 
   setGems(collected: number, total: number): void {
@@ -74,13 +83,14 @@ export class Hud {
     const clamped = Math.min(1, Math.max(0, Number.isFinite(m01) ? m01 : 0));
     const idle = speedMs < 0.4;
     const showFlow = flow && !idle;
-    const pct = (clamped * 100).toFixed(1);
-    const speedTxt = `${speedMs.toFixed(1)} m/s`;
-    const key = `${pct}|${speedTxt}|${showFlow ? 1 : 0}|${idle ? 1 : 0}`;
+    // Quantize BEFORE formatting so unchanged buckets cost no DOM writes.
+    const q = Math.round(clamped * 20) / 20;
+    const qs = Math.round(speedMs * 2) / 2;
+    const key = `${q}|${qs}|${showFlow ? 1 : 0}|${idle ? 1 : 0}`;
     if (key === this.lastMomentumKey) return;
     this.lastMomentumKey = key;
-    this.speedFill.style.width = `${pct}%`;
-    this.speedEl.textContent = speedTxt;
+    this.speedFill.style.transform = `scaleX(${q})`;
+    this.speedEl.textContent = `${qs.toFixed(1)} m/s`;
     if (this.momentumEl) {
       this.momentumEl.classList.toggle('is-idle', idle);
       this.momentumEl.classList.toggle('is-flow', showFlow);

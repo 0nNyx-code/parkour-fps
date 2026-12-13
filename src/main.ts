@@ -44,7 +44,7 @@ const renderer = (() => {
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.autoClear = false;
@@ -83,7 +83,8 @@ sun.shadow.camera.bottom = -26;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 90;
 sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.03;
+sun.shadow.normalBias = 0.05;
+sun.shadow.radius = 2;
 scene.add(sun);
 scene.add(sun.target);
 
@@ -107,6 +108,116 @@ const _pb = new THREE.Box3();
 const _pc = new THREE.Vector3();
 const _finishC = new THREE.Vector3();
 
+// --- Adaptive quality: dynamic pixel ratio + staged degradation ---
+// EMA frame-time (model-viewer style, clamped), asymmetric cooldowns,
+// ceiling lock against oscillation. Steps: PR ladder -> shadow 512 ->
+// skyline/glow off -> shadows off. Stats exposed as window.parkourPerf.
+type PerfWindow = Window & { parkourPerf?: Record<string, unknown> };
+const PR_LADDER = [2, 1.5, 1.25, 1];
+let qualityHigh = true;
+let ceilingPR = 2;
+let qEmaMs = 16.7;
+let qPrevNow = 0;
+let qFrames = 0;
+let qEvalFrames = 0;
+let qStep = 0;
+let qCeilingStep = 0;
+let qLastDownAt = -1e9;
+let qGoodStreak = 0;
+let qGoodMs = 0;
+
+function applyShadowMapSize(px: number): void {
+  if (sun.shadow.mapSize.x === px) return;
+  sun.shadow.mapSize.set(px, px);
+  if (sun.shadow.map) {
+    sun.shadow.map.dispose();
+    sun.shadow.map = null;
+  }
+}
+
+function applyQualityStep(): void {
+  const pr = qStep >= 4 ? 1 : Math.min(ceilingPR, PR_LADDER[qStep]);
+  if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+  sky.setSkylineVisible(qualityHigh && qStep < 5);
+  if (levelData) levelData.glows.visible = qStep < 5;
+  sun.castShadow = qualityHigh && qStep < 6;
+  applyShadowMapSize(qStep >= 4 ? 512 : 1024);
+  sun.shadow.radius = qStep >= 4 ? 1 : 2;
+}
+
+function adaptiveStepDown(): void {
+  if (qStep >= 6) return;
+  qStep++;
+  qCeilingStep = Math.max(qCeilingStep, qStep);
+  applyQualityStep();
+}
+
+function adaptiveReset(high: boolean): void {
+  qualityHigh = high;
+  ceilingPR = high ? Math.min(window.devicePixelRatio, 2) : 1;
+  qEmaMs = 16.7;
+  qPrevNow = 0;
+  qFrames = 0;
+  qEvalFrames = 0;
+  qStep = 0;
+  qCeilingStep = 0;
+  qLastDownAt = -1e9;
+  qGoodStreak = 0;
+  qGoodMs = 0;
+  applyQualityStep();
+}
+
+function adaptiveFrame(now: number): void {
+  if (!qualityHigh) return;
+  if (qPrevNow > 0) {
+    const dt = now - qPrevNow;
+    if (dt > 0 && dt < 100 && qFrames > 60) {
+      qEmaMs += THREE.MathUtils.clamp(0.15 * (dt - qEmaMs), -1.5, 1.5);
+    }
+  }
+  qPrevNow = now;
+  qFrames++;
+  if (qFrames <= 60) return;
+  if (qEmaMs > 28 && now - qLastDownAt > 1000) {
+    adaptiveStepDown();
+    qEmaMs = 21;
+    qLastDownAt = now;
+    qGoodStreak = 0;
+    qGoodMs = 0;
+    return;
+  }
+  if (++qEvalFrames < 90) return;
+  qEvalFrames = 0;
+  const w = window as PerfWindow;
+  w.parkourPerf = {
+    emaMs: +qEmaMs.toFixed(1),
+    qStep,
+    ceilingStep: qCeilingStep,
+    pixelRatio: renderer.getPixelRatio(),
+    calls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+  };
+  if (qEmaMs > 20) {
+    adaptiveStepDown();
+    qEmaMs = 19;
+    qLastDownAt = now;
+    qGoodStreak = 0;
+    qGoodMs = 0;
+  } else if (qEmaMs < 17.3) {
+    qGoodStreak++;
+    qGoodMs += 1500;
+    if (qGoodMs > 30000 && qCeilingStep > 0) qCeilingStep--;
+    if (qGoodStreak >= 3 && now - qLastDownAt > 10000 && qStep > qCeilingStep) {
+      qStep--;
+      applyQualityStep();
+      qGoodStreak = 0;
+    }
+  } else {
+    qGoodStreak = 0;
+    qGoodMs = 0;
+  }
+}
+
 function applySettings(s: Settings): void {
   Object.assign(save.settings, s);
   writeSave(save);
@@ -116,10 +227,7 @@ function applySettings(s: Settings): void {
     player.sensMul = s.sens;
     player.invertY = s.invertY;
   }
-  const high = s.quality === 'high';
-  renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
-  sun.castShadow = high;
-  sky.setSkylineVisible(high);
+  adaptiveReset(s.quality === 'high');
 }
 
 const screens = new Screens(save, {
@@ -557,12 +665,18 @@ function animate(): void {
       player.pitch = -0.04;
     }
     player.applyCamera(camera);
+    // Texel snapping: quantize the shadow target to the shadow-map texel
+    // grid (52 m / 1024) so edges do not shimmer while running.
+    const snap = 52 / 1024;
+    const sx = Math.round(player.feet.x / snap) * snap;
+    const sy = Math.round(player.feet.y / snap) * snap;
+    const sz = Math.round(player.feet.z / snap) * snap;
     sun.position.set(
-      player.feet.x + sky.sunDir.x * 40,
-      player.feet.y + sky.sunDir.y * 40,
-      player.feet.z + sky.sunDir.z * 40,
+      sx + sky.sunDir.x * 40,
+      sy + sky.sunDir.y * 40,
+      sz + sky.sunDir.z * 40,
     );
-    sun.target.position.copy(player.feet);
+    sun.target.position.set(sx, sy, sz);
     sun.target.updateMatrixWorld();
     sky.update(player.feet);
     const playing = state === 'playing';
@@ -601,6 +715,7 @@ function animate(): void {
 
   renderer.clear();
   renderer.render(scene, camera);
+  adaptiveFrame(performance.now());
 }
 
 applySettings(save.settings);

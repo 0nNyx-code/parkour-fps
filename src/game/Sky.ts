@@ -179,6 +179,8 @@ function createSkylineRing(
     mesh.setMatrixAt(i, dummy.matrix);
   }
   mesh.instanceMatrix.needsUpdate = true;
+  mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  mesh.matrixAutoUpdate = false;
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.frustumCulled = false;

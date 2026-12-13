@@ -192,9 +192,11 @@ body.is-touch #hud-momentum {
 }
 #hud-speedbar-fill {
   height: 100%;
-  width: 0%;
+  width: 100%;
   background: var(--ui-accent);
-  transition: width .08s linear;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform .08s linear;
 }
 #hud-momentum.is-flow #hud-speedbar-fill {
   background: var(--ui-accent-hi);

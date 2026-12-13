@@ -77,6 +77,8 @@ export interface Crumble {
 
 export interface LevelData {
   root: THREE.Object3D;
+  /** Fake-glow sprites/shells group (hidden by adaptive quality tiers). */
+  glows: THREE.Group;
   /** Static solids + dynamic mover/crumble boxes (shared refs). */
   colliders: SolidCollider[];
   movers: Mover[];
@@ -106,6 +108,42 @@ export function disposeLevel(root: THREE.Object3D): void {
   });
   for (const g of geometries) g.dispose();
   for (const m of materials) m.dispose();
+}
+
+let sharedGlowTexture: THREE.Texture | null = null;
+function getGlowTexture(): THREE.Texture {
+  if (sharedGlowTexture) return sharedGlowTexture;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  sharedGlowTexture = new THREE.CanvasTexture(c);
+  sharedGlowTexture.colorSpace = THREE.SRGBColorSpace;
+  return sharedGlowTexture;
+}
+
+const glowSpriteMaterials = new Map<number, THREE.SpriteMaterial>();
+function glowSpriteMaterial(hex: number, opacity: number): THREE.SpriteMaterial {
+  const key = (hex << 8) | Math.round(opacity * 100);
+  let m = glowSpriteMaterials.get(key);
+  if (!m) {
+    m = new THREE.SpriteMaterial({
+      map: getGlowTexture(),
+      color: hex,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    glowSpriteMaterials.set(key, m);
+  }
+  return m;
 }
 
 function cloneMaterial(mesh: THREE.Mesh): THREE.MeshStandardMaterial {
@@ -150,12 +188,37 @@ export async function loadLevel(
   const found: Found[] = [];
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
-    obj.castShadow = !obj.name.startsWith('orb_') && !obj.name.startsWith('lowgrav_');
-    obj.receiveShadow = true;
+    const n = obj.name;
+    // Selective shadow casting (perf): flat FX/trigger pads and the giant
+    // safety floor do not need to cast; receivers skip tiny FX volumes.
+    const flatFx =
+      n === 'safety_floor' ||
+      n.startsWith('laser_') ||
+      n.startsWith('cp_') ||
+      n.startsWith('finish_') ||
+      n.startsWith('start_') ||
+      n.startsWith('boost_') ||
+      n.startsWith('jumppad_');
+    obj.castShadow =
+      !flatFx && !n.startsWith('orb_') && !n.startsWith('lowgrav_');
+    obj.receiveShadow =
+      !n.startsWith('orb_') && !n.startsWith('lowgrav_') && !n.startsWith('laser_');
     obj.updateWorldMatrix(true, false);
     const box = new THREE.Box3().setFromObject(obj, true);
     found.push({ name: obj.name, mesh: obj, box });
   });
+
+  // Fake-glow base: push emissive fixtures brighter (still saturated under
+  // ACES) so additive halos read as bloom on low-end GPUs.
+  for (const f of found) {
+    const mats = Array.isArray(f.mesh.material) ? f.mesh.material : [f.mesh.material];
+    for (const m of mats) {
+      const sm = m as THREE.MeshStandardMaterial;
+      if (sm.emissiveIntensity > 0) {
+        sm.emissiveIntensity = Math.min(3, sm.emissiveIntensity * 1.6);
+      }
+    }
+  }
 
   console.info(
     `[Level ${cfg.id}] parts:`,
@@ -279,6 +342,80 @@ export async function loadLevel(
     if (name === 'finish_pad') finishBox = box;
   });
 
+  // Static meshes never recompose their local matrix (dynamic classes keep
+  // matrixAutoUpdate=true: movers, hazards, crumbles, orbs, lasers).
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const n = obj.name;
+    const dynamic =
+      n.startsWith('mover_') ||
+      n.startsWith('hazard_') ||
+      n.startsWith('crumble_') ||
+      n.startsWith('orb_') ||
+      n.startsWith('laser_');
+    if (!dynamic) obj.matrixAutoUpdate = false;
+  });
+
+  // Fake glow: additive sprites for point fixtures + halo shells for the
+  // long emissive wall-run strips. One group, toggled by adaptive tiers.
+  const glows = new THREE.Group();
+  glows.name = 'glowFx';
+  root.add(glows);
+  const meshByName = new Map(found.map((f) => [f.name, f.mesh]));
+  const emissiveHexOf = (mesh: THREE.Mesh | undefined, fallback: number): number => {
+    if (!mesh) return fallback;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const sm = mats[0] as THREE.MeshStandardMaterial;
+    const e = sm.emissiveIntensity > 0 ? sm.emissive.getHex() : 0;
+    return e !== 0 ? e : fallback;
+  };
+  const addGlowSprite = (
+    center: THREE.Vector3,
+    scale: number,
+    hex: number,
+    opacity: number,
+  ): void => {
+    const sp = new THREE.Sprite(glowSpriteMaterial(hex, opacity));
+    sp.position.copy(center);
+    sp.scale.setScalar(scale);
+    sp.renderOrder = 5;
+    glows.add(sp);
+  };
+  for (const p of pickups) {
+    addGlowSprite(p.center, 1.5, emissiveHexOf(p.mesh as THREE.Mesh, 0x66d9ff), 0.32);
+  }
+  for (const pad of [...jumpPads, ...boostPads]) {
+    const c = pad.box.getCenter(new THREE.Vector3());
+    c.y += 0.35;
+    addGlowSprite(c, 3.2, emissiveHexOf(meshByName.get(pad.name), 0xffa040), 0.3);
+  }
+  for (const [name, center] of checkpoints) {
+    addGlowSprite(center, 3.6, emissiveHexOf(meshByName.get(name), 0x2eff8a), 0.25);
+  }
+  const shellMaterials = new Map<number, THREE.MeshBasicMaterial>();
+  for (const f of found) {
+    if (!f.name.startsWith('wall_')) continue;
+    const hex = emissiveHexOf(f.mesh, 0xff6a1a);
+    let sm = shellMaterials.get(hex);
+    if (!sm) {
+      sm = new THREE.MeshBasicMaterial({
+        color: hex,
+        transparent: true,
+        opacity: 0.26,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      shellMaterials.set(hex, sm);
+    }
+    const shell = new THREE.Mesh(f.mesh.geometry, sm);
+    shell.position.copy(f.mesh.position);
+    shell.position.x -= Math.sign(f.mesh.position.x || 1) * 0.04;
+    shell.position.y += 0.05;
+    shell.scale.copy(f.mesh.scale).multiplyScalar(1.12);
+    shell.renderOrder = 4;
+    glows.add(shell);
+  }
+
   const colliders: SolidCollider[] = [
     ...statics,
     ...movers.map((m) => ({ name: m.name, box: m.box })),
@@ -287,6 +424,7 @@ export async function loadLevel(
 
   return {
     root,
+    glows,
     colliders,
     movers,
     pickups,

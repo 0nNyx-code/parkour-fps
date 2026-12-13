@@ -10,6 +10,7 @@ export class Sfx {
   private noiseBuf: AudioBuffer | null = null;
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
+  private windBucket = -1;
   private lastPlayAt = new Map<string, number>();
   private pickupCombo = 0;
   private pickupLastAt = 0;
@@ -79,6 +80,10 @@ export class Sfx {
 
   setWind(speed: number): void {
     if (!this.ctx || !this.windGain || !this.windFilter) return;
+    // Throttle: only re-target audio params when the 0.5 m/s bucket changes.
+    const bucket = Math.round(speed * 2);
+    if (bucket === this.windBucket) return;
+    this.windBucket = bucket;
     const t = this.ctx.currentTime;
     const s = Math.min(1, Math.max(0, (speed - 5) / 13));
     this.windGain.gain.setTargetAtTime(Math.pow(s, 1.5) * 0.16, t, 0.15);
