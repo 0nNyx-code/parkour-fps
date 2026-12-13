@@ -85,6 +85,7 @@ html, body {
   color: var(--ui-accent);
 }
 #hud-time {
+  font-variant-numeric: tabular-nums;
   font-size: 30px;
   font-weight: 800;
   line-height: 1.08;
@@ -698,6 +699,12 @@ body.is-touch .pc-controls { display: none; }
 @keyframes panel-in {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
+}
+
+/* Hint bersifat sesaat: tampil di awal, lalu pudar sendiri (spec §6.5). */
+.hint { animation: hint-fade .6s ease 7s forwards; }
+@keyframes hint-fade {
+  to { opacity: 0; visibility: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {

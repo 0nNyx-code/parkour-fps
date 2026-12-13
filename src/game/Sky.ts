@@ -55,7 +55,7 @@ export const SKY_PRESETS: { redDusk: SkyPreset } = {
     sunColor: 0xff8a3d,
     sunIntensity: 2.8,
     sunElevationDeg: 18,
-    sunAzimuthDeg: 168,
+    sunAzimuthDeg: 40,
     hemiSky: 0x9a7bb8,
     hemiGround: 0x54281e,
     hemiIntensity: 0.55,

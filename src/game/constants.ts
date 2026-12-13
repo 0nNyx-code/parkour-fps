@@ -15,7 +15,7 @@ export const TUNING = {
 
   groundAccel: 55,
   groundFriction: 45,
-  airAccel: 14,
+  airAccel: 34,
 
   crouchFactor: 0.45,
   slideMinSpeed: 6.0,

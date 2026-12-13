@@ -8,6 +8,8 @@ export interface VmState {
   wallSliding: boolean;
   /** >0 wall on the right, <0 wall on the left. */
   wallSide: number;
+  /** True when a wall is immediately in front of the camera. */
+  wallFront: boolean;
   sliding: boolean;
   crouching: boolean;
   runPhase: number;
@@ -286,7 +288,7 @@ export class Viewmodel {
     // wall is engaged on either side, shrink the rig to x0.82 of base
     // and drop it 0.03 (both damped, frame-rate independent).
     const wallNear =
-      s.wallRunning || s.wallSliding || Math.abs(s.wallSide) > 0.2;
+      s.wallRunning || s.wallSliding || s.wallFront || Math.abs(s.wallSide) > 0.2;
     const kWall = 1 - Math.exp(-10 * dt);
     this.wallShrink += ((wallNear ? 1 : 0) - this.wallShrink) * kWall;
     this.root.scale.setScalar(1.15 * (1 + (0.82 - 1) * this.wallShrink));

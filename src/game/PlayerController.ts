@@ -156,6 +156,13 @@ export class PlayerController {
   get isFlowActive(): boolean {
     return this.flowActive;
   }
+  /** True when the probed wall is immediately in front of the camera. */
+  get isWallFront(): boolean {
+    if (!this.hasWall) return false;
+    const fx = -Math.sin(this.yaw);
+    const fz = -Math.cos(this.yaw);
+    return this.wallNormal.x * fx + this.wallNormal.z * fz < -0.5;
+  }
 
   /** Per-level momentum ceiling (spec §6.1 table; lead wires at level load). */
   setMomentumCap(cap: number): void {
@@ -168,7 +175,8 @@ export class PlayerController {
   /**
    * Effective ground cap: the per-level ceiling limited by the active tier
    * (chain before FLOW, flow cap once FLOW is on). Pad-only excess above
-   * this is preserved by air steering, not by the ground model.
+   * this stays honored until decay brings it down (the ground model uses
+   * momentumMul as-is; this cap only limits gains).
    */
   private effectiveCap(): number {
     const tierCap = this.flowActive
@@ -192,7 +200,9 @@ export class PlayerController {
   }
 
   private addMomentum(amount: number, floor = 1): void {
-    const cap = Math.max(this.effectiveCap(), floor);
+    // Pad excess above the tier cap is never trimmed by a gain: decay
+    // brings it down gradually (review fix T1), gains only add up to it.
+    const cap = Math.max(this.effectiveCap(), floor, this.momentumMul);
     this.momentumMul = clamp(
       Math.max(this.momentumMul + amount, floor),
       1,
@@ -212,7 +222,8 @@ export class PlayerController {
   applyJumpPad(power: number): void {
     this.vel.y = power;
     this.airJumps = 1;
-    this.jumpCutDone = false;
+    // Pad launches must never be jump-cut by an unheld jump button (K3).
+    this.jumpCutDone = true;
     this.grounded = false;
     this.wallRunning = false;
     this.wallRunExitGrace = 0;
@@ -527,15 +538,16 @@ export class PlayerController {
       if (!this.grounded && wishMag < 0.05) {
         // Airborne with no wish: keep momentum.
       } else {
-        // Auto-run model: runSpeed x min(momentum, effective cap). While
-        // crouching momentum is ignored entirely (plain crouch factor).
+        // Auto-run model: runSpeed x momentumMul as-is. The tier cap is
+        // enforced on gains (addMomentum), never by trimming the ground
+        // model, so boost-pad excess decays gradually instead of snapping
+        // back to the cap (review fix T1). While crouching, momentum is
+        // ignored entirely (plain crouch factor).
         let targetSpeed: number;
         if (this.crouching) {
           targetSpeed = TUNING.runSpeed * TUNING.crouchFactor;
         } else {
-          targetSpeed =
-            TUNING.runSpeed *
-            Math.min(this.momentumMul, this.effectiveCap());
+          targetSpeed = TUNING.runSpeed * this.momentumMul;
         }
         if (!this.grounded) {
           // Air steering preserves speed: steer toward the wish direction
@@ -630,7 +642,8 @@ export class PlayerController {
     this.wallRunning = false;
     this.wallRunExitGrace = 0;
     this.wallCoyote = 0;
-    this.jumpCutDone = false;
+    // Wall-jumps always launch at full height (never jump-cut).
+    this.jumpCutDone = true;
     this.addMomentum(0.15, 1.35);
     this.onWallJump?.();
   }

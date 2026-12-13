@@ -94,6 +94,8 @@ const legs = new Legs(scene);
 let player: PlayerController | null = null;
 let levelData: LevelData | null = null;
 let levelIndex = 0;
+let loadGen = 0;
+let momentumDenom = 0.35;
 let state: FlowState = 'menu';
 let levelTime = 0;
 let elapsed = 0;
@@ -188,6 +190,7 @@ function quitToMenu(): void {
 }
 
 async function loadLevelIndex(index: number): Promise<boolean> {
+  const gen = ++loadGen;
   const cfg = LEVELS[index] ?? LEVELS[0];
   try {
     if (levelData) {
@@ -197,6 +200,11 @@ async function loadLevelIndex(index: number): Promise<boolean> {
       player = null;
     }
     const data = await loadLevel(scene, cfg);
+    if (gen !== loadGen) {
+      // Superseded by a newer load request: never leak/adopt this one.
+      disposeLevel(data.root);
+      return false;
+    }
     levelData = data;
     levelIndex = index;
     levelTime = 0;
@@ -209,6 +217,7 @@ async function loadLevelIndex(index: number): Promise<boolean> {
     player.sensMul = save.settings.sens;
     player.invertY = save.settings.invertY;
     player.setMomentumCap(cfg.momentumCap ?? 1.65);
+    momentumDenom = Math.max(0.1, (cfg.momentumCap ?? 1.65) - 1);
     player.onCheckpoint = (name) => {
       hud.setCheckpoint(name);
       if (name !== 'cp_0') {
@@ -399,7 +408,7 @@ function updateZonesLasersCrumbles(dt: number): void {
     if (c.state === 'idle') {
       if (player.standingOnName === c.name) {
         c.state = 'warn';
-        c.timer = c.name.includes('crumble_1') ? 0.9 : 0.75;
+        c.timer = c.name.endsWith('_1') ? 0.9 : 0.75;
       }
     } else if (c.state === 'warn') {
       c.timer -= dt;
@@ -518,7 +527,7 @@ function animate(): void {
       if (!player.finished) elapsed += dt;
       hud.setTime(elapsed);
       hud.setMomentum(
-        THREE.MathUtils.clamp((player.momentum - 1) / 0.85, 0, 1),
+        THREE.MathUtils.clamp((player.momentum - 1) / momentumDenom, 0, 1),
         player.isFlowActive,
         player.speed,
       );
@@ -538,14 +547,7 @@ function animate(): void {
       }
       sfx.setWind(player.speed);
     }
-    sun.position.set(
-      player.feet.x + sky.sunDir.x * 40,
-      player.feet.y + sky.sunDir.y * 40,
-      player.feet.z + sky.sunDir.z * 40,
-    );
-    sun.target.position.copy(player.feet);
-    sun.target.updateMatrixWorld();
-    sky.update(player.feet);
+    // Sun/sky update lives in the always-on player block below (all states).
   }
 
   if (player) {
@@ -555,6 +557,14 @@ function animate(): void {
       player.pitch = -0.04;
     }
     player.applyCamera(camera);
+    sun.position.set(
+      player.feet.x + sky.sunDir.x * 40,
+      player.feet.y + sky.sunDir.y * 40,
+      player.feet.z + sky.sunDir.z * 40,
+    );
+    sun.target.position.copy(player.feet);
+    sun.target.updateMatrixWorld();
+    sky.update(player.feet);
     const playing = state === 'playing';
     const vmState: VmState = {
       speed: playing ? player.speed : 0,
@@ -569,6 +579,7 @@ function animate(): void {
       doubleFlashT: player.doubleFlashT,
       yaw: player.yaw,
       pitch: player.pitch,
+      wallFront: playing ? player.isWallFront : false,
     };
     viewmodel.update(dt, vmState);
     const legsState: LegsState = {

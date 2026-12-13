@@ -76,7 +76,7 @@ export class Screens {
       this.save.progress.best[level.id] !== undefined &&
       last === LEVELS.length - 1;
     btn.textContent = finishedAll
-      ? 'MAIN LAGI — Sky Tower'
+      ? `MAIN LAGI — ${LEVELS[LEVELS.length - 1].name}`
       : `MAIN — ${level.name}`;
     const muteBtn = document.getElementById('btn-mute-menu') as HTMLButtonElement;
     muteBtn.textContent = this.save.settings.muted ? 'Suara — Mati' : 'Suara — Hidup';

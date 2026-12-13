@@ -16,6 +16,14 @@ const CHECKPOINT_LABELS: Record<string, string> = {
   cp_4: 'Checkpoint 4',
   cp_wall: 'Wall-run',
   cp_summit: 'Summit',
+  cp_ledge: 'Ledge',
+  cp_wallland: 'Wall-run 1',
+  cp_tower1: 'Tower',
+  cp_0b: 'Shaft',
+  cp_2b: 'High Ledge',
+  cp_runway: 'Runway',
+  cp_f3: 'Feri',
+  cp_plat_a: 'Platform',
 };
 
 export class Hud {
@@ -80,11 +88,6 @@ export class Hud {
     if (this.flowEl) this.flowEl.hidden = !showFlow;
   }
 
-  /** Kompat lama: label kecepatan + bar. Pemanggil baru memakai setMomentum. */
-  setSpeed(v: number): void {
-    this.setMomentum(Math.min(1, Math.max(0, v / 16)), false, v);
-  }
-
   setState(label: string): void {
     if (label === this.lastState) return;
     this.lastState = label;
@@ -93,7 +96,7 @@ export class Hud {
   }
 
   setCheckpoint(name: string): void {
-    const label = CHECKPOINT_LABELS[name] ?? name;
+    const label = CHECKPOINT_LABELS[name] ?? 'Checkpoint';
     this.cpEl.textContent = `◆ ${label}`;
   }
 
