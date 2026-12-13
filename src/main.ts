@@ -11,6 +11,8 @@ import { createSky, SKY_PRESETS } from './game/Sky';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sfx } from './game/Sfx';
 import { LEVELS, starsForTime } from './game/levels';
@@ -50,7 +52,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.22;
 renderer.autoClear = false;
 container.appendChild(renderer.domElement);
 
@@ -89,6 +91,7 @@ sun.shadow.camera.far = 90;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.05;
 sun.shadow.radius = 2;
+sun.shadow.intensity = 0.72;
 scene.add(sun);
 scene.add(sun.target);
 
@@ -108,6 +111,10 @@ const composer = new EffectComposer(renderer, composerTarget);
 composer.addPass(new RenderPass(scene, camera));
 const afterimagePass = new AfterimagePass(0);
 composer.addPass(afterimagePass);
+const vignettePass = new ShaderPass(VignetteShader);
+vignettePass.uniforms.offset.value = 0.95;
+vignettePass.uniforms.darkness.value = 1.15;
+composer.addPass(vignettePass);
 composer.addPass(new OutputPass());
 composer.setSize(window.innerWidth, window.innerHeight);
 
