@@ -1,3 +1,5 @@
+import type { DecorKind } from './Decor';
+
 export interface MoverConfig {
   name: string;
   /** Axis in Three.js coords: 'x' lateral, 'y' vertical, 'z' course depth. */
@@ -34,6 +36,8 @@ export interface LevelConfig {
   lowGrav?: Record<string, number>;
   /** Timed laser gates (laser_*). */
   lasers?: Record<string, LaserConfig>;
+  /** Prop dekoratif dari kode (Decor.ts, tanpa collider); pos = titik tanah [x,y,z]. */
+  decor?: { kind: DecorKind; pos: [number, number, number]; rotY?: number; scale?: number }[];
 }
 
 const FWD: [number, number, number] = [0, 0, -1]; // course forward in Three.js coords
@@ -46,6 +50,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level1.glb',
     parTime: 75,
     accent: '#ff6a1a',
+    decor: [
+      { kind: 'antenna', pos: [-10, 0, -28], rotY: 0.6 },
+      { kind: 'palm', pos: [9.5, 0, -16], rotY: 2.2 },
+    ],
     momentumCap: 1.35,
     movers: [],
     jumpPads: { jumppad_1: 10.5 },
@@ -59,6 +67,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level2.glb',
     parTime: 95,
     accent: '#ffb03a',
+    decor: [
+      { kind: 'billboard', pos: [11, 0, -52], rotY: -1.35 },
+      { kind: 'watertower', pos: [-12, 0, -66] },
+    ],
     momentumCap: 1.5,
     movers: [{ name: 'mover_1', axis: 'z', distance: 3.0, speed: 0.55, phase: 0 }],
     jumpPads: { jumppad_1: 11.5 },
@@ -72,6 +84,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level3.glb',
     parTime: 115,
     accent: '#b18cff',
+    decor: [
+      { kind: 'antenna', pos: [-11, 0, -40], rotY: 1.1 },
+      { kind: 'lamp', pos: [10, 0, -24] },
+    ],
     momentumCap: 1.65,
     movers: [{ name: 'mover_1', axis: 'y', distance: 2.6, speed: 0.55, phase: 0 }],
     jumpPads: { jumppad_1: 13 },
@@ -88,6 +104,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level4.glb',
     parTime: 100,
     accent: '#ffd23a',
+    decor: [
+      { kind: 'palm', pos: [-10, 0, -30], rotY: 0.8 },
+      { kind: 'acunit', pos: [10.5, 0, -58], rotY: -1.2 },
+    ],
     momentumCap: 1.4,
     movers: [
       { name: 'mover_1', axis: 'z', distance: 3.5, speed: 0.5, phase: 0 },
@@ -105,6 +125,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level5.glb',
     parTime: 85,
     accent: '#35e0ff',
+    decor: [
+      { kind: 'billboard', pos: [-11, 0, -48], rotY: 1.4 },
+      { kind: 'antenna', pos: [12, 0, -72], rotY: 0.4 },
+    ],
     momentumCap: 1.85,
     movers: [],
     jumpPads: {},
@@ -123,6 +147,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level6.glb',
     parTime: 105,
     accent: '#7dffb0',
+    decor: [
+      { kind: 'palm', pos: [10, 0, -26], rotY: 2.8 },
+      { kind: 'lamp', pos: [-10, 0, -44] },
+    ],
     momentumCap: 1.65,
     movers: [],
     jumpPads: { jumppad_1: 7, jumppad_2: 12 },
@@ -137,6 +165,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level7.glb',
     parTime: 110,
     accent: '#ff4d6d',
+    decor: [
+      { kind: 'watertower', pos: [12, 0, -52] },
+      { kind: 'billboard', pos: [-11, 0, -70], rotY: 1.5 },
+    ],
     momentumCap: 1.45,
     movers: [],
     jumpPads: {},
@@ -157,6 +189,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level8.glb',
     parTime: 95,
     accent: '#38b6ff',
+    decor: [
+      { kind: 'antenna', pos: [-10, 0, -38], rotY: 0.9 },
+      { kind: 'palm', pos: [10, 0, -58], rotY: 1.7 },
+    ],
     momentumCap: 1.35,
     movers: [],
     jumpPads: {},
@@ -170,6 +206,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level9.glb',
     parTime: 60,
     accent: '#2ee6c8',
+    decor: [
+      { kind: 'lamp', pos: [-9, 0, -30] },
+      { kind: 'billboard', pos: [11, 0, -66], rotY: -1.4 },
+    ],
     momentumCap: 1.85,
     movers: [],
     jumpPads: {},
@@ -189,6 +229,10 @@ export const LEVELS: LevelConfig[] = [
     glb: 'level10.glb',
     parTime: 85,
     accent: '#9be7ff',
+    decor: [
+      { kind: 'palm', pos: [-10, 0, -20], rotY: 0.5 },
+      { kind: 'watertower', pos: [12, 0, -48] },
+    ],
     momentumCap: 1.65,
     movers: [],
     jumpPads: {},

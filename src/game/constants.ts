@@ -69,7 +69,8 @@ export const TUNING = {
   fovKickFlow: 12,
 
   // Touch joystick deadzone: below this the stick contributes nothing;
-  // above it PlayerController normalizes the wish direction to 1.0.
+  // above it the analog magnitude passes through to PlayerController
+  // (partial tilt = partial ground speed; clamped only when > 1).
   joyDeadzone: 0.22,
 
   mouseSensitivity: 0.0023,

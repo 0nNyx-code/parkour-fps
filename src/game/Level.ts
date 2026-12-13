@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LaserConfig, LevelConfig, MoverConfig } from './levels';
+import { buildDecor } from './Decor';
+import type { DecorAnimation, DecorKind } from './Decor';
 
 export interface SolidCollider {
   name: string;
@@ -91,6 +93,10 @@ export interface LevelData {
   crumbles: Crumble[];
   checkpoints: Map<string, THREE.Vector3>;
   checkpointBoxes: Map<string, THREE.Box3>;
+  /** Animasi prop dekoratif (spin radar, sway palem, bob); di-drive main.ts. */
+  animations: DecorAnimation[];
+  /** Material beacon prop (pulse sinkron dari main.ts). */
+  beaconMats: THREE.MeshStandardMaterial[];
   finishBox: THREE.Box3 | null;
   spawn: THREE.Vector3;
   totalOrbs: number;
@@ -256,6 +262,7 @@ export async function loadLevel(
     box: THREE.Box3;
   }
   const found: Found[] = [];
+  const brightenWhite = new THREE.Color(0xffffff);
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
     const n = obj.name;
@@ -276,6 +283,13 @@ export async function loadLevel(
     const mats0 = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const m of mats0) {
       const sm = m as THREE.MeshStandardMaterial;
+      // Brighten near-black standard materials toward white (hitam pekat tak
+      // terbaca di scene senja). Harus SEBELUM tekstur prosedural dipasang.
+      if (sm.emissive && sm.emissive.getHex() === 0 && sm.color) {
+        const c = sm.color;
+        const luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        if (luminance < 0.05) c.lerp(brightenWhite, 0.88);
+      }
       const tex = surfaceTextureFor(sm.name);
       if (tex && !sm.map) {
         sm.map = tex;
@@ -288,10 +302,15 @@ export async function loadLevel(
   });
 
   // Fake-glow base: push emissive fixtures brighter (still saturated under
-  // ACES) so additive halos read as bloom on low-end GPUs.
+  // ACES) so additive halos read as bloom on low-end GPUs. Boost hanya sekali
+  // per material — material GLB dishare banyak node, tanpa guard ini
+  // intensitasnya mentok cap 3.0 alih-alih tepat ×1.6.
+  const boostedEmissive = new Set<THREE.Material>();
   for (const f of found) {
     const mats = Array.isArray(f.mesh.material) ? f.mesh.material : [f.mesh.material];
     for (const m of mats) {
+      if (boostedEmissive.has(m)) continue;
+      boostedEmissive.add(m);
       const sm = m as THREE.MeshStandardMaterial;
       if (sm.emissiveIntensity > 0) {
         sm.emissiveIntensity = Math.min(3, sm.emissiveIntensity * 1.6);
@@ -463,17 +482,31 @@ export async function loadLevel(
   for (const p of pickups) {
     addGlowSprite(p.center, 1.5, emissiveHexOf(p.mesh as THREE.Mesh, 0x66d9ff), 0.32);
   }
-  for (const pad of [...jumpPads, ...boostPads]) {
+  // Halo pad hanya untuk pad yang benar-benar berconfig (hindari halo di
+  // platform beton boost_run L3/L8 yang tak berfungsi sebagai boost pad).
+  for (const pad of jumpPads) {
+    if (cfg.jumpPads[pad.name] === undefined) continue;
     const c = pad.box.getCenter(new THREE.Vector3());
-    c.y += 0.35;
+    c.y += 0.9;
+    addGlowSprite(c, 3.2, emissiveHexOf(meshByName.get(pad.name), 0xffa040), 0.3);
+  }
+  for (const pad of boostPads) {
+    if (cfg.boostPads[pad.name] === undefined) continue;
+    const c = pad.box.getCenter(new THREE.Vector3());
+    c.y += 0.9;
     addGlowSprite(c, 3.2, emissiveHexOf(meshByName.get(pad.name), 0xffa040), 0.3);
   }
   for (const [name, center] of checkpoints) {
-    addGlowSprite(center, 3.6, emissiveHexOf(meshByName.get(name), 0x2eff8a), 0.25);
+    const cpPos = center.clone();
+    cpPos.y += 0.9;
+    addGlowSprite(cpPos, 3.6, emissiveHexOf(meshByName.get(name), 0x2eff8a), 0.25);
   }
   const shellMaterials = new Map<number, THREE.MeshBasicMaterial>();
   for (const f of found) {
-    if (!f.name.startsWith('wall_')) continue;
+    // Shell HANYA untuk strip wall-run asli (material 'wallrun') — bukan
+    // semua mesh berprefix wall_ (wall_entry/wall_land adalah beton).
+    const mats = Array.isArray(f.mesh.material) ? f.mesh.material : [f.mesh.material];
+    if (!mats.some((m) => m.name === 'wallrun')) continue;
     const hex = emissiveHexOf(f.mesh, 0xff6a1a);
     let sm = shellMaterials.get(hex);
     if (!sm) {
@@ -486,13 +519,20 @@ export async function loadLevel(
       });
       shellMaterials.set(hex, sm);
     }
+    // Shell jadi CHILD mesh asli dengan kompensasi pusat geometri: geometri
+    // Sculta tidak centered di origin node, jadi scaling sibling lama
+    // menggeser shell sampai ±4,5 m. Transform lokal ini mengembang 1.12×
+    // mengelilingi pusat geometri tepat di tempat aslinya.
+    f.mesh.geometry.computeBoundingBox();
+    const center =
+      f.mesh.geometry.boundingBox?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3();
     const shell = new THREE.Mesh(f.mesh.geometry, sm);
-    shell.position.copy(f.mesh.position);
-    shell.position.x -= Math.sign(f.mesh.position.x || 1) * 0.04;
-    shell.position.y += 0.05;
-    shell.scale.copy(f.mesh.scale).multiplyScalar(1.12);
+    shell.position.copy(center).multiplyScalar(-0.12);
+    shell.scale.setScalar(1.12);
     shell.renderOrder = 4;
-    glows.add(shell);
+    shell.castShadow = false;
+    shell.receiveShadow = false;
+    f.mesh.add(shell);
   }
 
   const colliders: SolidCollider[] = [
@@ -500,6 +540,27 @@ export async function loadLevel(
     ...movers.map((m) => ({ name: m.name, box: m.box })),
     ...crumbles.map((c) => ({ name: c.name, box: c.box })),
   ];
+
+  // Prop dekoratif dari kode (Decor.ts): murni visual, tanpa collider.
+  // basePos tiap animasi disegarkan SESUDAH positioning agar animasi
+  // level-group (sway palem, bob) memakai posisi finalnya.
+  const animations: DecorAnimation[] = [];
+  const beaconMats: THREE.MeshStandardMaterial[] = [];
+  for (const entry of cfg.decor ?? []) {
+    const kind: DecorKind = entry.kind;
+    const instance = buildDecor(kind);
+    instance.group.position.set(entry.pos[0], entry.pos[1], entry.pos[2]);
+    instance.group.rotation.y = entry.rotY ?? 0;
+    instance.group.scale.setScalar(entry.scale ?? 1);
+    root.add(instance.group);
+    for (const anim of instance.animations) {
+      anim.basePos.copy(anim.obj.position);
+      animations.push(anim);
+    }
+    for (const m of instance.beaconMats) {
+      if (!beaconMats.includes(m)) beaconMats.push(m);
+    }
+  }
 
   return {
     root,
@@ -515,6 +576,8 @@ export async function loadLevel(
     crumbles,
     checkpoints,
     checkpointBoxes,
+    animations,
+    beaconMats,
     finishBox,
     spawn: checkpoints.get('cp_0')?.clone() ?? new THREE.Vector3(0, 1, -2),
     totalOrbs: pickups.length,

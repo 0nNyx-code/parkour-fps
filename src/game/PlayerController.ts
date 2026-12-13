@@ -333,17 +333,18 @@ export class PlayerController {
     this.wallRunExitGrace = Math.max(0, this.wallRunExitGrace - dt);
 
     // Wish direction from yaw basis (pitch never affects ground movement).
-    // Auto-run model: any live input normalizes to a full-strength direction;
-    // stick magnitude is only a deadzone gate in Input, never a speed choice.
+    // Magnitude is preserved: keyboard WASD is 1, touch stick is analog
+    // 0..1. Only clamp when length > 1 (keyboard diagonal); never rescale
+    // a partial touch tilt up to full strength.
     const sinY = Math.sin(this.yaw);
     const cosY = Math.cos(this.yaw);
     let wishX = -sinY * input.moveY + cosY * input.moveX;
     let wishZ = -cosY * input.moveY - sinY * input.moveX;
     const wLen = Math.hypot(wishX, wishZ);
-    if (wLen > 0.001) {
+    if (wLen > 1) {
       wishX /= wLen;
       wishZ /= wLen;
-    } else {
+    } else if (wLen <= 0.001) {
       wishX = 0;
       wishZ = 0;
     }
@@ -538,6 +539,11 @@ export class PlayerController {
       if (!this.grounded && wishMag < 0.05) {
         // Airborne with no wish: keep momentum.
       } else {
+        // Unit wish direction for target vectors; the analog magnitude is
+        // applied once, as speedFactor on the ground (below), so a partial
+        // stick tilt walks instead of auto-running at full speed.
+        const dirX = wishMag > 0.001 ? wishX / wishMag : 0;
+        const dirZ = wishMag > 0.001 ? wishZ / wishMag : 0;
         // Auto-run model: runSpeed x momentumMul as-is. The tier cap is
         // enforced on gains (addMomentum), never by trimming the ground
         // model, so boost-pad excess decays gradually instead of snapping
@@ -552,10 +558,12 @@ export class PlayerController {
         if (!this.grounded) {
           // Air steering preserves speed: steer toward the wish direction
           // at whatever speed the player already has (or the capped target
-          // if faster), never dragging excess speed down to the cap.
+          // if faster), never dragging excess speed down to the cap. The
+          // unscaled target is deliberate: a small stick magnitude in the
+          // air must not drag momentum down (desiredSpeed stays max()).
           const desiredSpeed = Math.max(this.speed, targetSpeed);
-          const tx = wishX * desiredSpeed;
-          const tz = wishZ * desiredSpeed;
+          const tx = dirX * desiredSpeed;
+          const tz = dirZ * desiredSpeed;
           const dx = tx - this.vel.x;
           const dz = tz - this.vel.z;
           const d = Math.hypot(dx, dz);
@@ -568,8 +576,13 @@ export class PlayerController {
             this.vel.z += (dz / d) * step;
           }
         } else {
-          const tx = wishX * targetSpeed;
-          const tz = wishZ * targetSpeed;
+          // Grounded analog walk: partial tilt = partial speed
+          // (normal and crouch targets alike), full tilt = full run.
+          // Direction comes from dirX/dirZ (unit), so the magnitude is
+          // applied exactly once via speedFactor.
+          const speedFactor = clamp(wishMag, 0, 1);
+          const tx = dirX * targetSpeed * speedFactor;
+          const tz = dirZ * targetSpeed * speedFactor;
           const rate =
             wishMag > 0.05 ? TUNING.groundAccel : TUNING.groundFriction;
           const dx = tx - this.vel.x;

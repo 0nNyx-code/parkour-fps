@@ -62,6 +62,7 @@ export class Screens {
       const el = document.getElementById(elId);
       if (el) el.classList.toggle('active', screen === id);
     }
+    document.body.classList.toggle('is-playing', screen === null);
     if (screen === 'levels') this.renderLevelGrid();
     if (screen === 'settings') this.syncSettingsControls();
     if (screen === 'menu') this.refreshMenu();
@@ -111,6 +112,11 @@ export class Screens {
         <span class="level-topline"><span class="level-swatch" style="background:${level.accent}" aria-hidden="true"></span><span class="level-name">Level ${i + 1} — ${level.name}</span>${isCurrent ? '<span class="level-tag">Terakhir</span>' : ''}<span class="level-pips" aria-hidden="true">${locked ? '' : pipsHtml(stars)}</span></span>
         <span class="level-sub">${level.sub}</span>
         <span class="level-meta">${meta}</span>`;
+      const thumb = document.createElement('span');
+      thumb.className = 'level-thumb';
+      thumb.style.backgroundImage = `url(thumbs/level${i + 1}.svg)`;
+      thumb.setAttribute('aria-hidden', 'true');
+      card.prepend(thumb);
       card.addEventListener('click', () => {
         if (!locked) this.cb.onPlayLevel(i);
       });

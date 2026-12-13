@@ -1,9 +1,10 @@
 import { TUNING } from './constants';
 
 export interface InputState {
-  /** Strafe: -1 left .. +1 right. Direction only; magnitude is not a speed choice. */
+  /** Strafe: -1 left .. +1 right. Keyboard is digital (magnitude 1);
+   * touch joystick magnitude is analog 0..1 (partial tilt = partial speed). */
   moveX: number;
-  /** Forward: -1 back .. +1 forward. Direction only; magnitude is not a speed choice. */
+  /** Forward: -1 back .. +1 forward. Analog semantics as moveX. */
   moveY: number;
   crouchHeld: boolean;
   jumpHeld: boolean;
@@ -14,9 +15,10 @@ export interface InputState {
 
 /**
  * Unified input: keyboard + pointer-lock mouse on desktop,
- * floating dynamic joystick + drag-look + big buttons on touch.
- * Touch research (see docs/research): floating stick that recenters on
- * drift, right-thumb drag look, large buttons clear of system edges.
+ * fixed joystick + drag-look + big buttons on touch.
+ * The joystick base stays at its CSS-fixed position; only the knob
+ * travels (analog magnitude = speed on the ground), right-thumb drag
+ * look, large buttons clear of system edges.
  */
 export class Input {
   readonly isTouch: boolean;
@@ -30,8 +32,9 @@ export class Input {
   private respawnQueuedFlag = false;
 
   private joyId = -1;
-  private joyOX = 0;
-  private joyOY = 0;
+  /** Fixed joystick centre (viewport px), cached from #joy-base rect at touchstart. */
+  private joyCX = 0;
+  private joyCY = 0;
   private joyX = 0;
   private joyY = 0;
   private lookId = -1;
@@ -58,6 +61,18 @@ export class Input {
     this.joyKnob = document.getElementById('joy-knob');
 
     window.addEventListener('keydown', (e) => {
+      // Form controls (Settings sliders/selects) keep native keyboard
+      // behaviour: no preventDefault, no game-input processing while focused.
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === 'INPUT' ||
+          t.tagName === 'SELECT' ||
+          t.tagName === 'TEXTAREA' ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
       if (e.code === 'Space') {
         if (!e.repeat) this.jumpQueuedFlag = true;
         e.preventDefault();
@@ -115,50 +130,43 @@ export class Input {
     const base = this.joyBase;
     const knob = this.joyKnob;
     if (!zone || !base || !knob) return;
+    // Logical radius: touch offset (px) / MAX_R = analog vector (clamped to 1).
+    // Knob travel is shorter (44px) so the knob stays visually usable in the rim.
     const MAX_R = 56;
+    const KNOB_TRAVEL = 44;
+
+    const applyJoy = (clientX: number, clientY: number): void => {
+      const dx = clientX - this.joyCX;
+      const dy = clientY - this.joyCY;
+      const dist = Math.hypot(dx, dy);
+      const ux = dist > 0 ? dx / dist : 0;
+      const uy = dist > 0 ? dy / dist : 0;
+      // Analog magnitude 0..1, clamped (never rescaled up): partial tilt
+      // stays partial so PlayerController can walk instead of auto-running.
+      const mag = Math.min(dist / MAX_R, 1);
+      this.joyX = ux * mag;
+      this.joyY = -uy * mag;
+      // CSS knob base is translate(-50%, -50%) at 50%/50% of the base;
+      // keep that term and add the stick vector * knob travel.
+      knob.style.transform = `translate(calc(-50% + ${this.joyX * KNOB_TRAVEL}px), calc(-50% + ${uy * mag * KNOB_TRAVEL}px))`;
+    };
 
     zone.addEventListener('pointerdown', (e) => {
       if (this.joyId !== -1) return;
       this.joyId = e.pointerId;
-      this.joyOX = e.clientX;
-      this.joyOY = e.clientY;
-      this.joyX = 0;
-      this.joyY = 0;
       zone.setPointerCapture(e.pointerId);
-      base.style.left = `${e.clientX}px`;
-      base.style.top = `${e.clientY}px`;
+      // Fixed base: never reposition #joy-base. Show it first (CSS may gate
+      // visibility on .active), then cache its centre for this touch.
       base.classList.add('active');
-      knob.style.transform = 'translate(-50%, -50%)';
+      const rect = base.getBoundingClientRect();
+      this.joyCX = rect.left + rect.width / 2;
+      this.joyCY = rect.top + rect.height / 2;
+      applyJoy(e.clientX, e.clientY);
       e.preventDefault();
     });
     zone.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.joyId) return;
-      let dx = e.clientX - this.joyOX;
-      let dy = e.clientY - this.joyOY;
-      let dist = Math.hypot(dx, dy);
-      // Dynamic recentering: origin follows the thumb beyond the rim,
-      // so input never saturates/drops while the player keeps pushing.
-      if (dist > MAX_R) {
-        const excess = dist - MAX_R;
-        this.joyOX += (dx / dist) * excess;
-        this.joyOY += (dy / dist) * excess;
-        base.style.left = `${this.joyOX}px`;
-        base.style.top = `${this.joyOY}px`;
-        dx = e.clientX - this.joyOX;
-        dy = e.clientY - this.joyOY;
-        dist = Math.hypot(dx, dy);
-      }
-      const clamped = Math.min(dist, MAX_R);
-      const nx = dist > 0 ? dx / dist : 0;
-      const ny = dist > 0 ? dy / dist : 0;
-      knob.style.transform = `translate(calc(-50% + ${nx * clamped}px), calc(-50% + ${ny * clamped}px))`;
-      this.joyX = (dx / MAX_R);
-      this.joyY = (-dy / MAX_R);
-      const len = Math.hypot(this.joyX, this.joyY);
-      if (len > 1) {
-        this.joyX /= len;
-        this.joyY /= len;
-      }
+      applyJoy(e.clientX, e.clientY);
       e.preventDefault();
     });
     const endJoy = (e: PointerEvent) => {
@@ -167,6 +175,7 @@ export class Input {
       this.joyX = 0;
       this.joyY = 0;
       base.classList.remove('active');
+      knob.style.transform = 'translate(-50%, -50%)';
     };
     zone.addEventListener('pointerup', endJoy);
     zone.addEventListener('pointercancel', endJoy);
@@ -234,18 +243,15 @@ export class Input {
       (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     if (this.joyId !== -1) {
       // Touch deadzone: a barely-drifted stick contributes nothing. Above
-      // the deadzone the magnitude is passed through and PlayerController
-      // normalizes the wish direction (auto-run is always full speed).
+      // the deadzone the analog magnitude is passed through as-is (partial
+      // tilt = partial ground speed in PlayerController). No normalization
+      // to length 1 here; PlayerController clamps only when length > 1
+      // (e.g. keyboard diagonal).
       const joyMag = Math.hypot(this.joyX, this.joyY);
       if (joyMag >= TUNING.joyDeadzone) {
         mx += this.joyX;
         my += this.joyY;
       }
-    }
-    const len = Math.hypot(mx, my);
-    if (len > 1) {
-      mx /= len;
-      my /= len;
     }
     const state: InputState = {
       moveX: mx,

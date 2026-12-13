@@ -8,11 +8,11 @@ import type { VmState } from './game/Viewmodel';
 import { Legs } from './game/Legs';
 import type { LegsState } from './game/Legs';
 import { createSky, SKY_PRESETS } from './game/Sky';
+import { DustPool } from './game/Particles';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sfx } from './game/Sfx';
 import { LEVELS, starsForTime } from './game/levels';
@@ -53,6 +53,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.22;
+renderer.info.autoReset = false;
 renderer.autoClear = false;
 container.appendChild(renderer.domElement);
 
@@ -98,6 +99,7 @@ scene.add(sun.target);
 const viewmodel = new Viewmodel();
 viewmodel.attachTo(camera);
 const legs = new Legs(scene);
+const dust = new DustPool(scene);
 
 // Motion blur via AfterimagePass (official three.js pattern: RenderPass ->
 // AfterimagePass -> OutputPass). MSAA lives on the composer target because
@@ -111,10 +113,39 @@ const composer = new EffectComposer(renderer, composerTarget);
 composer.addPass(new RenderPass(scene, camera));
 const afterimagePass = new AfterimagePass(0);
 composer.addPass(afterimagePass);
-const vignettePass = new ShaderPass(VignetteShader);
-vignettePass.uniforms.offset.value = 0.95;
-vignettePass.uniforms.darkness.value = 1.15;
-composer.addPass(vignettePass);
+// Grade + vignette in one cheap pass (BSL-like saturation + edge darkening).
+const gradePass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    uSaturation: { value: 1.18 },
+    uVignette: { value: 0.34 },
+    uWarm: { value: 0.035 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uSaturation;
+    uniform float uVignette;
+    uniform float uWarm;
+    varying vec2 vUv;
+    void main() {
+      vec3 col = texture2D(tDiffuse, vUv).rgb;
+      float luma = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(luma), col, uSaturation);
+      col += vec3(uWarm, uWarm * 0.45, 0.0) * luma;
+      float d = distance(vUv, vec2(0.5));
+      float vig = 1.0 - uVignette * smoothstep(0.42, 0.95, d);
+      gl_FragColor = vec4(col * vig, 1.0);
+    }
+  `,
+});
+composer.addPass(gradePass);
 composer.addPass(new OutputPass());
 composer.setSize(window.innerWidth, window.innerHeight);
 
@@ -136,6 +167,7 @@ const _finishC = new THREE.Vector3();
 let prevYawBlur = 0;
 let prevPitchBlur = 0;
 let blurDamp = 0;
+let wasBypassed = false;
 
 // --- Adaptive quality: dynamic pixel ratio + staged degradation ---
 // EMA frame-time (model-viewer style, clamped), asymmetric cooldowns,
@@ -342,6 +374,9 @@ async function loadLevelIndex(index: number): Promise<boolean> {
     const data = await loadLevel(scene, cfg);
     if (gen !== loadGen) {
       // Superseded by a newer load request: never leak/adopt this one.
+      // loadLevel already added the root to the scene, so remove it first
+      // (dispose alone would let three re-upload and render the orphan).
+      scene.remove(data.root);
       disposeLevel(data.root);
       return false;
     }
@@ -372,6 +407,8 @@ async function loadLevelIndex(index: number): Promise<boolean> {
     player.onLand = (impact) => {
       sfx.land(impact);
       viewmodel.onLand(impact);
+      const p = player;
+      if (p) dust.spawn(p.feet, impact);
     };
 
     save.progress.lastLevel = index;
@@ -718,7 +755,7 @@ function animate(): void {
       velY: player.vel.y,
       wallRunning: playing ? player.isWallRunning : false,
       wallSliding: playing ? player.isWallSliding : false,
-      wallSide: player.wallSide,
+      wallSide: playing ? player.wallSide : 0,
       sliding: playing ? player.isSliding : false,
       crouching: playing ? player.isCrouching : false,
       runPhase: player.runPhase,
@@ -737,12 +774,27 @@ function animate(): void {
       velY: player.vel.y,
       wallRunning: playing ? player.isWallRunning : false,
       wallSliding: playing ? player.isWallSliding : false,
-      wallSide: player.wallSide,
+      wallSide: playing ? player.wallSide : 0,
       sliding: playing ? player.isSliding : false,
       crouching: playing ? player.isCrouching : false,
       runPhase: player.runPhase,
     };
     legs.update(dt, legsState);
+    if (levelData) {
+      const bt = clock.elapsedTime;
+      for (const a of levelData.animations) {
+        if (a.kind === 'spin') a.obj.rotation.y += dt * a.speed;
+        else if (a.kind === 'sway')
+          a.obj.rotation.z = Math.sin(bt * a.speed + a.phase) * 0.045;
+        else
+          a.obj.position.y =
+            a.basePos.y + Math.sin(bt * a.speed + a.phase) * 0.15;
+      }
+      for (const m of levelData.beaconMats) {
+        m.emissiveIntensity = 1.7 + Math.sin(bt * 2.4) * 1.1;
+      }
+    }
+    dust.update(dt);
   }
 
   // Motion-blur damp follows speed + look velocity (afterimage trails).
@@ -766,10 +818,15 @@ function animate(): void {
     prevPitchBlur = player.pitch;
   }
   blurDamp += (dampTarget - blurDamp) * Math.min(1, dt * 8);
-  afterimagePass.damp = blurDamp;
+  renderer.info.reset();
   if (qualityHigh && qStep < 5) {
+    // First composer frame after a bypass stretch: one clean frame with
+    // damp 0 so stale afterimage texture does not smear across the cut.
+    afterimagePass.damp = wasBypassed ? 0 : blurDamp;
+    wasBypassed = false;
     composer.render();
   } else {
+    wasBypassed = true;
     renderer.clear();
     renderer.render(scene, camera);
   }
