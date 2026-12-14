@@ -13,6 +13,7 @@ import { DustPool, AmbientMotes } from './game/Particles';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sfx } from './game/Sfx';
@@ -99,56 +100,56 @@ scene.add(sun.target);
 const viewmodel = new Viewmodel();
 viewmodel.attachTo(camera);
 const legs = new Legs(scene);
-const dust = new DustPool(scene);
-const motes = new AmbientMotes(scene);
+// Optional FX systems: never let them kill startup (fallback = plain scene).
+let dust: DustPool | null = null;
+try {
+  dust = new DustPool(scene);
+} catch (e) {
+  console.warn('[Parkour] DustPool disabled:', e);
+}
+let motes: AmbientMotes | null = null;
+try {
+  motes = new AmbientMotes(scene);
+} catch (e) {
+  console.warn('[Parkour] AmbientMotes disabled:', e);
+}
 
 // Motion blur via AfterimagePass (official three.js pattern: RenderPass ->
 // AfterimagePass -> OutputPass). MSAA lives on the composer target because
 // renderer antialias only applies to the default framebuffer.
 const composerSize = renderer.getDrawingBufferSize(new THREE.Vector2());
+// NOTE: no MSAA samples on the HalfFloat target — multisampled float
+// renderbuffers are silently incomplete (black frame) on several mobile
+// GPUs/WebViews; pixelRatio provides the AA instead.
 const composerTarget = new THREE.WebGLRenderTarget(composerSize.x, composerSize.y, {
   type: THREE.HalfFloatType,
-  samples: Math.min(4, renderer.capabilities.maxSamples),
 });
 const composer = new EffectComposer(renderer, composerTarget);
 composer.addPass(new RenderPass(scene, camera));
 const afterimagePass = new AfterimagePass(0);
 composer.addPass(afterimagePass);
-// Grade + vignette in one cheap pass (BSL-like saturation + edge darkening).
-const gradePass = new ShaderPass({
-  uniforms: {
-    tDiffuse: { value: null },
-    uSaturation: { value: 1.18 },
-    uVignette: { value: 0.34 },
-    uWarm: { value: 0.035 },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uSaturation;
-    uniform float uVignette;
-    uniform float uWarm;
-    varying vec2 vUv;
-    void main() {
-      vec3 col = texture2D(tDiffuse, vUv).rgb;
-      float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(luma), col, uSaturation);
-      col += vec3(uWarm, uWarm * 0.45, 0.0) * luma;
-      float d = distance(vUv, vec2(0.5));
-      float vig = 1.0 - uVignette * smoothstep(0.42, 0.95, d);
-      gl_FragColor = vec4(col * vig, 1.0);
-    }
-  `,
-});
-composer.addPass(gradePass);
+const vignettePass = new ShaderPass(VignetteShader);
+vignettePass.uniforms.offset.value = 0.95;
+vignettePass.uniforms.darkness.value = 1.15;
+composer.addPass(vignettePass);
 composer.addPass(new OutputPass());
 composer.setSize(window.innerWidth, window.innerHeight);
+
+// Composer self-test: one real frame + framebuffer completeness check.
+// On GPUs where the HalfFloat composer target is incomplete the direct
+// render path below takes over permanently instead of a black screen.
+let composerUsable = true;
+try {
+  composer.render();
+  const gl = renderer.getContext();
+  renderer.setRenderTarget(composer.renderTarget1);
+  const fbOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  renderer.setRenderTarget(null);
+  if (!fbOk) composerUsable = false;
+} catch (e) {
+  composerUsable = false;
+  console.warn('[Parkour] composer disabled, direct render fallback:', e);
+}
 
 let player: PlayerController | null = null;
 let levelData: LevelData | null = null;
@@ -311,7 +312,7 @@ function applyLevelSky(name?: string): void {
   sun.color.setHex(p.sunColor);
   sun.intensity = p.sunIntensity;
   renderer.toneMappingExposure = p.exposure;
-  motes.setColor(p.horizon);
+  motes?.setColor(p.horizon);
 }
 
 const screens = new Screens(save, {
@@ -429,7 +430,7 @@ async function loadLevelIndex(index: number): Promise<boolean> {
       sfx.land(impact);
       viewmodel.onLand(impact);
       const p = player;
-      if (p) dust.spawn(p.feet, impact);
+      if (p) dust?.spawn(p.feet, impact);
     };
 
     save.progress.lastLevel = index;
@@ -815,8 +816,8 @@ function animate(): void {
         m.emissiveIntensity = 1.7 + Math.sin(bt * 2.4) * 1.1;
       }
     }
-    dust.update(dt);
-    if (player) motes.update(dt, player.feet);
+    dust?.update(dt);
+    if (player) motes?.update(dt, player.feet);
   }
 
   // Motion-blur damp follows speed + look velocity (afterimage trails).
@@ -841,7 +842,7 @@ function animate(): void {
   }
   blurDamp += (dampTarget - blurDamp) * Math.min(1, dt * 8);
   renderer.info.reset();
-  if (qualityHigh && qStep < 5) {
+  if (composerUsable && qualityHigh && qStep < 5) {
     // First composer frame after a bypass stretch: one clean frame with
     // damp 0 so stale afterimage texture does not smear across the cut.
     afterimagePass.damp = wasBypassed ? 0 : blurDamp;
