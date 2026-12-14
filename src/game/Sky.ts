@@ -398,6 +398,34 @@ export function createSky(
   group.name = 'sky';
   group.add(dome);
 
+  // Sun halo sprite riding the sun direction (cheap lens glow).
+  const haloCanvas = document.createElement('canvas');
+  haloCanvas.width = 128;
+  haloCanvas.height = 128;
+  const haloCtx = haloCanvas.getContext('2d')!;
+  const haloGrad = haloCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  haloGrad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  haloGrad.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+  haloGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  haloCtx.fillStyle = haloGrad;
+  haloCtx.fillRect(0, 0, 128, 128);
+  const haloTexture = new THREE.CanvasTexture(haloCanvas);
+  const haloMaterial = new THREE.SpriteMaterial({
+    map: haloTexture,
+    color: preset.sunGlow,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+  const halo = new THREE.Sprite(haloMaterial);
+  halo.name = 'sunHalo';
+  halo.position.copy(sunDir).multiplyScalar(44);
+  halo.scale.set(22, 22, 1);
+  halo.frustumCulled = false;
+  group.add(halo);
+
   // Awan: satu canvas blob dishare ke 12 sprite di ring sekitar fokus.
   const cloudCanvas = document.createElement('canvas');
   cloudCanvas.width = 256;
@@ -525,6 +553,8 @@ export function createSky(
       skylineFarMaterial.color.setHex(p.skylineFar);
       cloudMaterial.opacity = p.cloudOpacity;
       starMaterial.opacity = p.starOpacity;
+      halo.position.copy(sunDir).multiplyScalar(44);
+      haloMaterial.color.setHex(p.sunGlow);
     },
     update(focus: THREE.Vector3): void {
       const now = performance.now();

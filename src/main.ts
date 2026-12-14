@@ -9,7 +9,7 @@ import { Legs } from './game/Legs';
 import type { LegsState } from './game/Legs';
 import { createSky, SKY_PRESETS } from './game/Sky';
 import type { SkyPreset } from './game/Sky';
-import { DustPool, AmbientMotes } from './game/Particles';
+import { DustPool, AmbientMotes, SpeedStreaks } from './game/Particles';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
@@ -65,6 +65,42 @@ scene.background = new THREE.Color(skyPreset.fog);
 scene.fog = new THREE.FogExp2(skyPreset.fog, skyPreset.fogDensity);
 const sky = createSky(scene, skyPreset);
 
+// Image-based lighting: one-time PMREM from a gradient env sphere matching
+// the sky palette, so PBR materials pick up sky/ground bounce (fake GI).
+try {
+  const envScene = new THREE.Scene();
+  const envGeo = new THREE.SphereGeometry(10, 16, 12);
+  const posAttr = envGeo.getAttribute('position');
+  const cols = new Float32Array(posAttr.count * 3);
+  const zenC = new THREE.Color(skyPreset.zenith);
+  const midC = new THREE.Color(skyPreset.mid);
+  const horC = new THREE.Color(skyPreset.horizon);
+  const belC = new THREE.Color(skyPreset.below);
+  const tmpC = new THREE.Color();
+  for (let i = 0; i < posAttr.count; i++) {
+    const y = posAttr.getY(i) / 10;
+    if (y < 0) tmpC.copy(horC).lerp(belC, Math.min(1, -y * 1.4));
+    else if (y < 0.35) tmpC.copy(horC).lerp(midC, y / 0.35);
+    else tmpC.copy(midC).lerp(zenC, (y - 0.35) / 0.65);
+    cols[i * 3] = tmpC.r;
+    cols[i * 3 + 1] = tmpC.g;
+    cols[i * 3 + 2] = tmpC.b;
+  }
+  envGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  envScene.add(
+    new THREE.Mesh(
+      envGeo,
+      new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true }),
+    ),
+  );
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  scene.environmentIntensity = 0.35;
+  pmrem.dispose();
+} catch (e) {
+  console.warn('[Parkour] IBL disabled:', e);
+}
+
 const camera = new THREE.PerspectiveCamera(
   75,
   window.innerWidth / window.innerHeight,
@@ -96,10 +132,52 @@ sun.shadow.radius = 2;
 sun.shadow.intensity = 0.72;
 scene.add(sun);
 scene.add(sun.target);
+// Rim/bounce fill from the opposite side (no shadows): fake color-bleed
+// bounce card that keeps shadow sides readable, BSL-style.
+const rim = new THREE.DirectionalLight(0xffd9b0, 0.5);
+scene.add(rim);
+scene.add(rim.target);
+let sunBaseIntensity = skyPreset.sunIntensity;
 
 const viewmodel = new Viewmodel();
 viewmodel.attachTo(camera);
 const legs = new Legs(scene);
+// Contact blob shadow under the player (grounding cue, fades with height).
+let blobShadow: THREE.Mesh | null = null;
+let lastGroundY = 0;
+try {
+  const bc = document.createElement('canvas');
+  bc.width = 128;
+  bc.height = 128;
+  const bx = bc.getContext('2d')!;
+  const grd = bx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grd.addColorStop(0, 'rgba(0,0,0,0.85)');
+  grd.addColorStop(0.55, 'rgba(0,0,0,0.4)');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  bx.fillStyle = grd;
+  bx.fillRect(0, 0, 128, 128);
+  blobShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 1.5),
+    new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(bc),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.3,
+    }),
+  );
+  blobShadow.rotation.x = -Math.PI / 2;
+  blobShadow.renderOrder = 2;
+  blobShadow.frustumCulled = false;
+  scene.add(blobShadow);
+} catch (e) {
+  console.warn('[Parkour] blob shadow disabled:', e);
+}
+let streaks: SpeedStreaks | null = null;
+try {
+  streaks = new SpeedStreaks(scene);
+} catch (e) {
+  console.warn('[Parkour] SpeedStreaks disabled:', e);
+}
 // Optional FX systems: never let them kill startup (fallback = plain scene).
 let dust: DustPool | null = null;
 try {
@@ -311,6 +389,9 @@ function applyLevelSky(name?: string): void {
   hemi.intensity = p.hemiIntensity;
   sun.color.setHex(p.sunColor);
   sun.intensity = p.sunIntensity;
+  sunBaseIntensity = p.sunIntensity;
+  rim.color.setHex(p.sunGlow);
+  rim.intensity = p.sunIntensity * 0.18;
   renderer.toneMappingExposure = p.exposure;
   motes?.setColor(p.horizon);
 }
@@ -431,6 +512,13 @@ async function loadLevelIndex(index: number): Promise<boolean> {
       viewmodel.onLand(impact);
       const p = player;
       if (p) dust?.spawn(p.feet, impact);
+      if (impact > 0.55) {
+        try {
+          navigator.vibrate?.(12);
+        } catch {
+          /* haptics unavailable */
+        }
+      }
     };
 
     save.progress.lastLevel = index;
@@ -554,6 +642,11 @@ function updateMovers(): void {
 function hitHazard(message: string): void {
   if (!player) return;
   sfx.hit();
+  try {
+    navigator.vibrate?.(70);
+  } catch {
+    /* haptics unavailable */
+  }
   player.respawn();
   invulnT = 0.9;
   hud.showMessage(message, 1400);
@@ -741,7 +834,7 @@ function animate(): void {
         footstepAcc += player.speed * dt;
         if (footstepAcc > 2.4) {
           footstepAcc = 0;
-          sfx.footstep();
+          sfx.footstep(player.standingOnName);
         }
       }
       sfx.setWind(player.speed);
@@ -769,6 +862,16 @@ function animate(): void {
     );
     sun.target.position.set(sx, sy, sz);
     sun.target.updateMatrixWorld();
+    rim.position.set(sx - sky.sunDir.x * 40, sy + 10, sz - sky.sunDir.z * 40);
+    rim.target.position.set(sx, sy, sz);
+    rim.target.updateMatrixWorld();
+    // Passing-cloud dimming: slow ±8% breathing of sunlight.
+    const cloudDim =
+      0.92 +
+      0.08 *
+        Math.sin(clock.elapsedTime * 0.11) *
+        Math.sin(clock.elapsedTime * 0.037 + 1.7);
+    sun.intensity = sunBaseIntensity * cloudDim;
     sky.update(player.feet);
     const playing = state === 'playing';
     const vmState: VmState = {
@@ -817,6 +920,17 @@ function animate(): void {
       }
     }
     dust?.update(dt);
+    if (blobShadow) {
+      if (player.grounded) lastGroundY = player.feet.y;
+      const bh = Math.max(0, player.feet.y - lastGroundY);
+      const bop = THREE.MathUtils.clamp(0.34 - bh * 0.055, 0, 0.34);
+      blobShadow.position.set(player.feet.x, lastGroundY + 0.03, player.feet.z);
+      const bsc = 1 + bh * 0.1;
+      blobShadow.scale.set(bsc, bsc, 1);
+      (blobShadow.material as THREE.MeshBasicMaterial).opacity = bop;
+      blobShadow.visible = bop > 0.01 && state === 'playing';
+    }
+    streaks?.update(dt, player.feet, player.vel);
     if (player) motes?.update(dt, player.feet);
   }
 

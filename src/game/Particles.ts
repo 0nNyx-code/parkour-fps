@@ -216,3 +216,79 @@ export class DustPool {
     }
   }
 }
+
+/** Speed streaks: soft points trailing opposite the velocity at high speed. */
+export class SpeedStreaks {
+  private static readonly COUNT = 18;
+  private static readonly PER = 6;
+  private readonly points: THREE.Points;
+  private readonly material: THREE.PointsMaterial;
+  private readonly offsets: Float32Array;
+
+  constructor(scene: THREE.Scene) {
+    const total = SpeedStreaks.COUNT * SpeedStreaks.PER;
+    this.offsets = new Float32Array(SpeedStreaks.COUNT * 3);
+    const colors = new Float32Array(total * 3);
+    const rnd = mulberry32(0x51ab);
+    for (let s = 0; s < SpeedStreaks.COUNT; s++) {
+      this.offsets[s * 3] = (rnd() * 2 - 1) * 7;
+      this.offsets[s * 3 + 1] = (rnd() * 2 - 1) * 4;
+      this.offsets[s * 3 + 2] = (rnd() * 2 - 1) * 7;
+      for (let p = 0; p < SpeedStreaks.PER; p++) {
+        const f = 1 - p / SpeedStreaks.PER;
+        const idx = (s * SpeedStreaks.PER + p) * 3;
+        colors[idx] = f;
+        colors[idx + 1] = f * 0.92;
+        colors[idx + 2] = f * 0.8;
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(total * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.material = new THREE.PointsMaterial({
+      map: getDustTexture(),
+      size: 0.16,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexColors: true,
+    });
+    this.points = new THREE.Points(geo, this.material);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 6;
+    scene.add(this.points);
+  }
+
+  update(dt: number, focus: THREE.Vector3, vel: THREE.Vector3): void {
+    const speed = Math.hypot(vel.x, vel.z);
+    const target = THREE.MathUtils.clamp((speed - 7.5) / 5.5, 0, 1) * 0.85;
+    this.material.opacity += (target - this.material.opacity) * Math.min(1, dt * 6);
+    this.points.visible = this.material.opacity > 0.02;
+    if (!this.points.visible) return;
+    this.points.position.copy(focus);
+    const inv = speed > 0.01 ? 1 / speed : 0;
+    const dx = vel.x * inv;
+    const dz = vel.z * inv;
+    const dy = vel.y * inv * 0.4;
+    const wrap = (v: number, h: number): number => {
+      const r = ((v % (h * 2)) + h * 3) % (h * 2) - h;
+      return r;
+    };
+    const attr = this.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const pos = attr.array as Float32Array;
+    for (let s = 0; s < SpeedStreaks.COUNT; s++) {
+      const i3 = s * 3;
+      this.offsets[i3] = wrap(this.offsets[i3] - vel.x * dt, 7);
+      this.offsets[i3 + 1] = wrap(this.offsets[i3 + 1] - vel.y * dt * 0.4, 4);
+      this.offsets[i3 + 2] = wrap(this.offsets[i3 + 2] - vel.z * dt, 7);
+      for (let p = 0; p < SpeedStreaks.PER; p++) {
+        const idx = (s * SpeedStreaks.PER + p) * 3;
+        pos[idx] = this.offsets[i3] - dx * p * 0.35;
+        pos[idx + 1] = this.offsets[i3 + 1] - dy * p * 0.35;
+        pos[idx + 2] = this.offsets[i3 + 2] - dz * p * 0.35;
+      }
+    }
+    attr.needsUpdate = true;
+  }
+}

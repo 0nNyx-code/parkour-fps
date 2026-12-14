@@ -461,6 +461,29 @@ export async function loadLevel(
         sm.needsUpdate = true;
       }
     }
+    // Baked-style vertex AO: sky-facing verts full bright, sides/bottom
+    // dimmed — cheap contact depth without an SSAO pass.
+    const geo = obj.geometry;
+    if (!geo.getAttribute('color')) {
+      const nrm = geo.getAttribute('normal');
+      if (nrm) {
+        const cols = new Float32Array(nrm.count * 3);
+        for (let vi = 0; vi < nrm.count; vi++) {
+          const ao = 0.66 + 0.34 * Math.max(0, Math.min(1, nrm.getY(vi)));
+          cols[vi * 3] = ao;
+          cols[vi * 3 + 1] = ao;
+          cols[vi * 3 + 2] = ao;
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      }
+    }
+    for (const m of mats0) {
+      const sm = m as THREE.MeshStandardMaterial;
+      if (!sm.vertexColors) {
+        sm.vertexColors = true;
+        sm.needsUpdate = true;
+      }
+    }
     obj.updateWorldMatrix(true, false);
     const box = new THREE.Box3().setFromObject(obj, true);
     found.push({ name: obj.name, mesh: obj, box });

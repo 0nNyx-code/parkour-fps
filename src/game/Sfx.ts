@@ -194,15 +194,24 @@ export class Sfx {
     this.tone({ f0: 210, f1: 105, dur: 0.12, gain: 0.13 * k });
   }
 
-  footstep(): void {
+  footstep(surface = ''): void {
     if (this.minGap('step', 0.09)) return;
-    this.noise({
-      dur: 0.035,
-      gain: 0.05,
-      type: 'bandpass',
-      f0: 700 + Math.random() * 500,
-      q: 1.0,
-    });
+    let f0 = 700 + Math.random() * 500;
+    let gain = 0.05;
+    let dur = 0.035;
+    if (surface.startsWith('mover_')) {
+      f0 = 1500 + Math.random() * 300;
+      gain = 0.045;
+      dur = 0.05;
+    } else if (surface.startsWith('crumble_')) {
+      f0 = 380 + Math.random() * 200;
+      gain = 0.06;
+      dur = 0.07;
+    } else if (surface.startsWith('wall_')) {
+      f0 = 900 + Math.random() * 300;
+      gain = 0.04;
+    }
+    this.noise({ dur, gain, type: 'bandpass', f0, q: 1.0 });
   }
 
   checkpoint(): void {
