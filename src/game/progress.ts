@@ -1,3 +1,7 @@
+/**
+ * progress.ts — penyimpanan lokal (localStorage): settings pemain dan
+ * progres level (unlockedMax, best time, pip, orb, level terakhir).
+ */
 export interface Settings {
   /** Look sensitivity multiplier (0.4 .. 2.2). */
   sens: number;

@@ -1,3 +1,7 @@
+/**
+ * Screens.ts — overlay menu: poster utama, pilih level, pengaturan, cara
+ * main, jeda, dan layar finish; termasuk binding tombol + tampilan progres.
+ */
 import { LEVELS, starsForTime } from '../game/levels';
 import { formatTime } from './Hud';
 import type { SaveData, Settings } from '../game/progress';
@@ -48,10 +52,13 @@ export class Screens {
   private settingsBack: ScreenId = 'menu';
   private resetArmedUntil = 0;
   private completeIndex = 0;
+  private menuSubDefault = '';
 
   constructor(save: SaveData, cb: ScreensCallbacks) {
     this.save = save;
     this.cb = cb;
+    this.menuSubDefault =
+      document.getElementById('menu-sub')?.textContent?.trim() ?? '';
     this.bind();
     this.syncSettingsControls();
     this.refreshMenu();
@@ -68,19 +75,64 @@ export class Screens {
     if (screen === 'menu') this.refreshMenu();
   }
 
+  private setText(id: string, text: string): void {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  /**
+   * Segarkan poster menu utama: kartu PLAY (level terakhir, accent, rekor,
+   * par), ringkasan progres, dan footer. Tidak menimpa struktur HTML kartu.
+   */
   refreshMenu(): void {
-    const last = this.save.progress.lastLevel;
+    const progress = this.save.progress;
+    const last = Math.min(
+      Math.max(progress.lastLevel, 0),
+      LEVELS.length - 1,
+    );
     const level = LEVELS[last] ?? LEVELS[0];
-    const btn = document.getElementById('btn-play') as HTMLButtonElement;
+    const best = progress.best[level.id];
+    const stars = progress.stars[level.id] ?? 0;
     const finishedAll =
-      this.save.progress.unlockedMax >= LEVELS.length - 1 &&
-      this.save.progress.best[level.id] !== undefined &&
+      progress.unlockedMax >= LEVELS.length - 1 &&
+      best !== undefined &&
       last === LEVELS.length - 1;
-    btn.textContent = finishedAll
-      ? `MAIN LAGI — ${LEVELS[LEVELS.length - 1].name}`
-      : `MAIN — ${level.name}`;
-    const muteBtn = document.getElementById('btn-mute-menu') as HTMLButtonElement;
-    muteBtn.textContent = this.save.settings.muted ? 'Suara — Mati' : 'Suara — Hidup';
+    const num = String(last + 1).padStart(2, '0');
+    const btn = document.getElementById('btn-play');
+    if (btn) btn.style.setProperty('--level-accent', level.accent);
+    this.setText(
+      'play-kicker',
+      finishedAll ? `LEVEL ${num} — SELESAI` : `LEVEL BERIKUTNYA — ${num}`,
+    );
+    this.setText('play-label', finishedAll ? 'MAIN LAGI' : 'MAIN');
+    this.setText('play-level-name', level.name);
+    this.setText(
+      'play-level-meta',
+      best !== undefined
+        ? `Terbaik ${formatTime(best)} · ◆ ${stars}/3 · Par ${formatTime(level.parTime)}`
+        : `Par ${formatTime(level.parTime)} · 3 ◆ di bawah ${formatTime(level.parTime * 0.7)}`,
+    );
+    const muteBtn = document.getElementById('btn-mute-menu');
+    if (muteBtn) {
+      muteBtn.textContent = this.save.settings.muted
+        ? 'Suara — Mati'
+        : 'Suara — Hidup';
+    }
+    const sub = document.getElementById('menu-sub');
+    if (sub) sub.textContent = this.menuSubDefault;
+    let done = 0;
+    let starSum = 0;
+    let orbSum = 0;
+    for (const lv of LEVELS) {
+      if (progress.best[lv.id] !== undefined) done++;
+      starSum += progress.stars[lv.id] ?? 0;
+      orbSum += progress.gems[lv.id] ?? 0;
+    }
+    this.setText(
+      'menu-progress',
+      `Progres — ${done}/${LEVELS.length} level · ◆ ${starSum}/${LEVELS.length * 3} pip · Orb ${orbSum}`,
+    );
+    this.setText('menu-foot', 'AUTO-RUN AKTIF · DOUBLE JUMP · WALL-RUN');
   }
 
   private renderLevelGrid(): void {
@@ -149,9 +201,17 @@ export class Screens {
     const stamp = document.getElementById('complete-stamp');
     if (stamp) stamp.hidden = !args.isNewBest;
     const nextBtn = document.getElementById('btn-next') as HTMLButtonElement;
-    nextBtn.style.display =
-      args.levelIndex < LEVELS.length - 1 ? '' : 'none';
+    const nextLevel = LEVELS[args.levelIndex + 1];
+    nextBtn.style.display = nextLevel ? '' : 'none';
+    if (nextLevel) {
+      nextBtn.textContent = `Level Berikutnya — ${nextLevel.name}`;
+    }
     this.show('complete');
+  }
+
+  /** Isi baris konteks di layar jeda (level + waktu berjalan). */
+  setPauseInfo(text: string): void {
+    this.setText('pause-info', text);
   }
 
   private syncSettingsControls(): void {

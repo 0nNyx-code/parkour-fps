@@ -1,3 +1,7 @@
+/**
+ * Viewmodel.ts — lengan/tangan first-person yang dipasang di kamera
+ * (bob saat lari, ayunan saat lompat, pose wall-run). Murni visual.
+ */
 import * as THREE from 'three';
 
 export interface VmState {
@@ -26,13 +30,54 @@ interface Pose {
   curl: number;
 }
 
+interface FingerRig {
+  base: THREE.Group;
+  tip: THREE.Group;
+  /** Per-finger curl multiplier (middle longest curls most). */
+  factor: number;
+}
+
 interface ArmRig {
   side: 1 | -1;
   shoulder: THREE.Group;
   elbow: THREE.Group;
   wrist: THREE.Group;
-  fingers: THREE.Group;
+  fingers: FingerRig[];
   pose: Pose;
+}
+
+/** Small seeded canvas texture (fabric weave / leather speckle), generated once. */
+function makeClothTexture(base: string, fleckDark: string, fleckLight: string): THREE.CanvasTexture {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  let s = 1234567;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? fleckDark : fleckLight;
+    ctx.globalAlpha = 0.05 + rnd() * 0.1;
+    ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 2, 1);
+  }
+  ctx.globalAlpha = 0.08;
+  ctx.strokeStyle = fleckDark;
+  for (let y = 0; y < size; y += 3) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -76,20 +121,28 @@ export class Viewmodel {
 
   constructor() {
     const sleeve = new THREE.MeshStandardMaterial({
-      color: 0xc8541a,
-      roughness: 0.85,
-      flatShading: true,
+      color: 0xd87838,
+      map: makeClothTexture('#c8541a', '#8a3a10', '#f09050'),
+      roughness: 0.88,
+    });
+    const sleeveDark = new THREE.MeshStandardMaterial({
+      color: 0x8a3a14,
+      roughness: 0.9,
     });
     const glove = new THREE.MeshStandardMaterial({
-      color: 0x22242c,
-      roughness: 0.55,
-      metalness: 0.1,
-      flatShading: true,
+      color: 0x2c2f38,
+      map: makeClothTexture('#23252c', '#101216', '#4a4e5c'),
+      roughness: 0.48,
+      metalness: 0.15,
+    });
+    const gloveTrim = new THREE.MeshStandardMaterial({
+      color: 0x3d414e,
+      roughness: 0.35,
+      metalness: 0.45,
     });
     const skin = new THREE.MeshStandardMaterial({
       color: 0xc98d64,
-      roughness: 0.7,
-      flatShading: true,
+      roughness: 0.65,
     });
     const band = new THREE.MeshStandardMaterial({
       color: 0xff8c3a,
@@ -104,22 +157,39 @@ export class Viewmodel {
       shoulder.position.set(side * 0.27, -0.26, -0.42);
 
       const upper = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.048, 0.13, 4, 10),
+        new THREE.CapsuleGeometry(0.052, 0.13, 6, 14),
         sleeve,
       );
       upper.position.y = -0.09;
       shoulder.add(upper);
+      // Shoulder pad + bicep strap (siluet lengan tidak lagi kapsul polos).
+      const shoulderPad = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), sleeveDark);
+      shoulderPad.scale.set(1, 0.75, 1);
+      shoulderPad.position.y = 0.015;
+      shoulder.add(shoulderPad);
+      const bicepStrap = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.013, 8, 18), sleeveDark);
+      bicepStrap.rotation.x = Math.PI / 2;
+      bicepStrap.position.y = -0.06;
+      shoulder.add(bicepStrap);
 
       const elbow = new THREE.Group();
       elbow.position.y = -0.19;
       shoulder.add(elbow);
+      const elbowPad = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), gloveTrim);
+      elbowPad.scale.set(0.95, 0.9, 0.95);
+      elbowPad.position.set(0, -0.01, 0.025);
+      elbow.add(elbowPad);
 
       const forearm = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.038, 0.17, 4, 10),
+        new THREE.CapsuleGeometry(0.042, 0.17, 6, 14),
         sleeve,
       );
       forearm.position.y = -0.1;
       elbow.add(forearm);
+      const foreStrap = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.011, 8, 18), gloveTrim);
+      foreStrap.rotation.x = Math.PI / 2;
+      foreStrap.position.y = -0.13;
+      elbow.add(foreStrap);
 
       const wristBand = new THREE.Mesh(
         new THREE.CylinderGeometry(0.043, 0.04, 0.035, 10),
@@ -142,22 +212,50 @@ export class Viewmodel {
       const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.1, 0.036), glove);
       palm.position.y = -0.05;
       wrist.add(palm);
+      // Back-of-hand plate + knuckle strip (terbaca saat tangan menjangkau dinding).
+      const backplate = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.085, 0.012), gloveTrim);
+      backplate.position.set(0, -0.05, -0.023);
+      wrist.add(backplate);
+      const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.022, 0.014), gloveTrim);
+      knuckle.position.set(0, -0.095, -0.02);
+      wrist.add(knuckle);
 
-      const fingers = new THREE.Group();
-      fingers.position.y = -0.1;
-      wrist.add(fingers);
-      const fingerMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.075, 0.03),
-        glove,
-      );
-      fingerMesh.position.y = -0.035;
-      fingers.add(fingerMesh);
+      // Empat jari, masing-masing dua ruas — curl digerakkan di update().
+      const fingers: FingerRig[] = [];
+      const fingerX = [-0.031, -0.0105, 0.0105, 0.031];
+      const fingerFactor = [0.85, 1.0, 0.95, 0.75];
+      for (let i = 0; i < 4; i++) {
+        const base = new THREE.Group();
+        base.position.set(fingerX[i], -0.1, 0);
+        const proximal = new THREE.Mesh(new THREE.BoxGeometry(0.017, 0.045, 0.024), glove);
+        proximal.position.y = -0.022;
+        base.add(proximal);
+        const tip = new THREE.Group();
+        tip.position.y = -0.045;
+        const distal = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.04, 0.022), glove);
+        distal.position.y = -0.02;
+        tip.add(distal);
+        base.add(tip);
+        wrist.add(base);
+        fingers.push({ base, tip, factor: fingerFactor[i] });
+      }
 
-      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.06, 0.024), glove);
-      thumb.position.set(-side * 0.048, -0.045, 0.012);
-      thumb.rotation.z = side * 0.55;
-      thumb.rotation.x = 0.35;
-      wrist.add(thumb);
+      // Ibu jari dua ruas.
+      const thumbBase = new THREE.Group();
+      thumbBase.position.set(-side * 0.048, -0.045, 0.012);
+      thumbBase.rotation.z = side * 0.55;
+      thumbBase.rotation.x = 0.35;
+      const thumbSeg1 = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.05, 0.024), glove);
+      thumbSeg1.position.y = -0.025;
+      thumbBase.add(thumbSeg1);
+      const thumbTip = new THREE.Group();
+      thumbTip.position.y = -0.05;
+      thumbTip.rotation.x = 0.3;
+      const thumbSeg2 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.04, 0.022), glove);
+      thumbSeg2.position.y = -0.02;
+      thumbTip.add(thumbSeg2);
+      thumbBase.add(thumbTip);
+      wrist.add(thumbBase);
 
       shoulder.traverse((o) => {
         if (o instanceof THREE.Mesh) o.frustumCulled = false;
@@ -324,7 +422,10 @@ export class Viewmodel {
       arm.shoulder.rotation.set(p.shX, 0, p.shZ);
       arm.elbow.rotation.x = p.elX;
       arm.wrist.rotation.x = p.wrX;
-      arm.fingers.rotation.x = p.curl * 0.9;
+      for (const fg of arm.fingers) {
+        fg.base.rotation.x = p.curl * fg.factor;
+        fg.tip.rotation.x = p.curl * fg.factor * 0.7;
+      }
     }
   }
 }

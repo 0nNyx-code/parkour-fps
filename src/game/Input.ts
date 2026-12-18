@@ -1,3 +1,8 @@
+/**
+ * Input.ts — keyboard, mouse (pointer lock), dan kontrol sentuh (joystick +
+ * tombol lompat/turun). Menghasilkan InputState per frame; tidak menyimpan
+ * state gameplay.
+ */
 import { TUNING } from './constants';
 
 export interface InputState {

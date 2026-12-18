@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0B0C10" />
     <meta name="mobile-web-app-capable" content="yes" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23FF2E1F'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EZ%3C/text%3E%3C/svg%3E" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
     <title>Parkour FPS — lompat, double jump, wall-run</title>
   </head>
   <body>
@@ -47,19 +47,36 @@
 
     <!-- Main menu -->
     <div id="screen-menu" class="screen active">
-      <div class="panel panel-form">
-        <div class="form-head"><span>Z-Corp // Formulir Latihan</span><span>01</span></div>
-        <div class="logo-block" aria-hidden="true">Z</div>
-        <h1 class="logo">PARKOUR <span>FPS</span></h1>
-        <p class="sub" id="menu-sub">Lompat · double jump · wall-run di dinding bercahaya · slide turun · sampai finish. Lari selalu otomatis.</p>
-        <button id="btn-play" class="btn btn-primary" type="button">MAIN</button>
-        <button id="btn-levels" class="btn btn-ghost" type="button">Pilih Level</button>
-        <div class="btn-row">
-          <button id="btn-settings-menu" class="btn btn-ghost btn-small" type="button">Pengaturan</button>
-          <button id="btn-help-menu" class="btn btn-ghost btn-small" type="button">Cara Main</button>
-          <button id="btn-mute-menu" class="btn btn-ghost btn-small" type="button">Suara</button>
+      <div class="panel panel-form menu-poster">
+        <div class="menu-top">
+          <div class="form-head"><span>Z-Corp // Formulir Latihan</span><span>01</span></div>
+          <div class="menu-secondary">
+            <button id="btn-levels" class="btn btn-ghost" type="button">Pilih Level</button>
+            <button id="btn-settings-menu" class="btn btn-ghost btn-small" type="button">Pengaturan</button>
+            <button id="btn-help-menu" class="btn btn-ghost btn-small" type="button">Cara Main</button>
+            <button id="btn-mute-menu" class="btn btn-ghost btn-small" type="button">Suara</button>
+          </div>
         </div>
-        <p class="foot-note">7 LEVEL · LARI OTOMATIS · LEVEL DIBANGUN PAKAI SCULTA · APK VIA CLOUD CI</p>
+        <div class="menu-mid">
+          <div class="logo-block" aria-hidden="true">Z</div>
+          <h1 class="logo">PARKOUR <span>FPS</span></h1>
+          <p class="sub" id="menu-sub">Lompat · double jump · wall-run di dinding bercahaya · slide turun · sampai finish. Lari selalu otomatis.</p>
+        </div>
+        <div class="menu-bottom">
+          <div class="menu-meta">
+            <p id="menu-progress"></p>
+            <p class="foot-note" id="menu-foot"></p>
+          </div>
+          <button id="btn-play" class="btn-play-card" type="button">
+            <span class="play-main">
+              <span id="play-kicker">LEVEL BERIKUTNYA — 01</span>
+              <span id="play-label">MAIN</span>
+              <span id="play-level-name">Rooftop Run</span>
+              <span id="play-level-meta"></span>
+            </span>
+            <span class="play-arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -149,6 +166,7 @@
       <div class="panel panel-form">
         <div class="form-head"><span>Z-Corp // Jeda</span><span>05</span></div>
         <h2>Jeda</h2>
+        <p class="sub" id="pause-info"></p>
         <button id="btn-resume" class="btn btn-primary" type="button">Lanjut Main</button>
         <button id="btn-restart" class="btn btn-ghost" type="button">Ulang Level</button>
         <button id="btn-pause-settings" class="btn btn-ghost" type="button">Pengaturan</button>

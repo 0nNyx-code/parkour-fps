@@ -1,3 +1,7 @@
+/**
+ * Legs.ts — visual kaki first-person (dua capsule) yang mengikuti langkah,
+ * slide, wall-run, dan lompat; murni kosmetik tanpa collider.
+ */
 import * as THREE from 'three';
 
 export interface LegsState {
@@ -36,6 +40,40 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
+/** Canvas weave for the pants material, generated once (seeded). */
+function makePantsTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#262a33';
+  ctx.fillRect(0, 0, size, size);
+  let s = 987654321;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < 2400; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? '#171a20' : '#3a404c';
+    ctx.globalAlpha = 0.06 + rnd() * 0.1;
+    ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 2, 1);
+  }
+  ctx.globalAlpha = 0.07;
+  ctx.strokeStyle = '#101216';
+  for (let y = 0; y < size; y += 3) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
  * First-person legs/feet in the WORLD scene (not the viewmodel scene),
  * following the Mirror's Edge approach: the root follows player yaw with
@@ -57,19 +95,39 @@ export class Legs {
 
   constructor(scene: THREE.Scene) {
     const pants = new THREE.MeshStandardMaterial({
-      color: 0x262a33,
-      roughness: 0.85,
-      flatShading: true,
+      color: 0x39404e,
+      map: makePantsTexture(),
+      roughness: 0.88,
+    });
+    const pantsDark = new THREE.MeshStandardMaterial({
+      color: 0x1d2129,
+      roughness: 0.9,
     });
     const shoe = new THREE.MeshStandardMaterial({
       color: 0xff6a1a,
-      roughness: 0.5,
-      flatShading: true,
+      roughness: 0.45,
+      metalness: 0.05,
+    });
+    const shoeDark = new THREE.MeshStandardMaterial({
+      color: 0xb34a12,
+      roughness: 0.55,
     });
     const sole = new THREE.MeshStandardMaterial({
-      color: 0xe8e8e8,
-      roughness: 0.6,
-      flatShading: true,
+      color: 0xe2d9c8,
+      roughness: 0.65,
+    });
+    const lace = new THREE.MeshStandardMaterial({
+      color: 0xf2ede2,
+      roughness: 0.8,
+    });
+    const sockMat = new THREE.MeshStandardMaterial({
+      color: 0xd8cfbc,
+      roughness: 0.95,
+    });
+    const guardMat = new THREE.MeshStandardMaterial({
+      color: 0x22262e,
+      roughness: 0.38,
+      metalness: 0.35,
     });
 
     const buildLeg = (side: 1 | -1): LegRig => {
@@ -77,33 +135,86 @@ export class Legs {
       hip.position.set(side * 0.1, 0, 0);
 
       const thigh = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.055, 0.3, 4, 10),
+        new THREE.CapsuleGeometry(0.058, 0.3, 6, 14),
         pants,
       );
       thigh.position.y = -0.21;
       thigh.castShadow = true;
       hip.add(thigh);
+      // Cargo pocket + flap di sisi luar paha.
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.095), pantsDark);
+      pocket.position.set(side * 0.056, -0.24, 0.005);
+      pocket.castShadow = true;
+      hip.add(pocket);
+      const pocketFlap = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.04, 0.1), pantsDark);
+      pocketFlap.position.set(side * 0.058, -0.175, 0.005);
+      pocketFlap.castShadow = true;
+      hip.add(pocketFlap);
 
       const knee = new THREE.Group();
       knee.position.y = -0.42;
       hip.add(knee);
+      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), guardMat);
+      kneePad.scale.set(1, 1.15, 0.55);
+      kneePad.position.set(0, -0.03, -0.05);
+      kneePad.castShadow = true;
+      knee.add(kneePad);
 
       const shin = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.045, 0.3, 4, 10),
+        new THREE.CapsuleGeometry(0.047, 0.3, 6, 14),
         pants,
       );
       shin.position.y = -0.2;
       shin.castShadow = true;
       knee.add(shin);
+      const shinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.025), guardMat);
+      shinGuard.position.set(0, -0.2, -0.048);
+      shinGuard.castShadow = true;
+      knee.add(shinGuard);
 
       const ankle = new THREE.Group();
       ankle.position.y = -0.4;
       knee.add(ankle);
 
-      const shoeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.25), shoe);
-      shoeMesh.position.set(0, -0.04, -0.05);
-      shoeMesh.castShadow = true;
-      ankle.add(shoeMesh);
+      // Kaos kaki di atas pergelangan.
+      const sock = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.047, 0.05, 0.09, 12),
+        sockMat,
+      );
+      sock.position.y = 0.045;
+      sock.castShadow = true;
+      ankle.add(sock);
+
+      // Sepatu rakitan: heel + mid + toe miring + toe cap + tali + sole.
+      const heelMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.075, 0.11), shoe);
+      heelMesh.position.set(0, -0.045, 0.045);
+      heelMesh.castShadow = true;
+      ankle.add(heelMesh);
+      const midMesh = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.07, 0.1), shoe);
+      midMesh.position.set(0, -0.05, -0.03);
+      midMesh.castShadow = true;
+      ankle.add(midMesh);
+      const toeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.055, 0.1), shoe);
+      toeMesh.position.set(0, -0.058, -0.115);
+      toeMesh.rotation.x = -0.12;
+      toeMesh.castShadow = true;
+      ankle.add(toeMesh);
+      const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), shoeDark);
+      toeCap.scale.set(1, 0.62, 1);
+      toeCap.position.set(0, -0.055, -0.16);
+      toeCap.castShadow = true;
+      ankle.add(toeCap);
+      for (let i = 0; i < 3; i++) {
+        const laceMesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.012, 0.02), lace);
+        laceMesh.position.set(0, -0.01, -0.02 - i * 0.035);
+        laceMesh.rotation.x = 0.3;
+        laceMesh.castShadow = true;
+        ankle.add(laceMesh);
+      }
+      const heelTab = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.015), shoeDark);
+      heelTab.position.set(0, -0.02, 0.105);
+      heelTab.castShadow = true;
+      ankle.add(heelTab);
       const soleMesh = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.025, 0.26), sole);
       soleMesh.position.set(0, -0.085, -0.05);
       soleMesh.castShadow = true;

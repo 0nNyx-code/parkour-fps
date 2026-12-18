@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Parkour FPS</string>
+    <string name="title_activity_main">Parkour FPS</string>
+    <string name="package_name">com.nodal.parkourfps</string>
+    <string name="custom_url_scheme">com.nodal.parkourfps</string>
+</resources>

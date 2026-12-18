@@ -1,8 +1,25 @@
+/**
+ * Level.ts — loader GLB level Sculta + klasifikasi part + detail visual
+ * (tekstur prosedural, vertex AO, fake glow, decor), plus penggabungan draw
+ * call statis saat load (culling draw-call, lihat GeometryMerge.ts).
+ */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LaserConfig, LevelConfig, MoverConfig } from './levels';
 import { buildDecor } from './Decor';
 import type { DecorAnimation, DecorKind } from './Decor';
+import { mergeContainerMeshes } from './GeometryMerge';
+
+/** Prefix node yang bergerak saat runtime (tidak boleh di-merge). */
+function isDynamicPart(name: string): boolean {
+  return (
+    name.startsWith('mover_') ||
+    name.startsWith('hazard_') ||
+    name.startsWith('crumble_') ||
+    name.startsWith('orb_') ||
+    name.startsWith('laser_')
+  );
+}
 
 export interface SolidCollider {
   name: string;
@@ -112,8 +129,14 @@ export function disposeLevel(root: THREE.Object3D): void {
       for (const m of mats) materials.add(m);
     }
   });
-  for (const g of geometries) g.dispose();
-  for (const m of materials) m.dispose();
+  // Material/geometri bersama milik Decor.ts (dipakai lintas level) tidak
+  // boleh di-dispose; cek flag userData.shared.
+  for (const g of geometries) {
+    if (!g.userData.shared) g.dispose();
+  }
+  for (const m of materials) {
+    if (!m.userData.shared) m.dispose();
+  }
 }
 
 let sharedGlowTexture: THREE.Texture | null = null;
@@ -406,6 +429,7 @@ function cloneMaterial(mesh: THREE.Mesh): THREE.MeshStandardMaterial {
  * - lowgrav_*   gravity trigger volumes (not solid)
  * - crumble_*   crumbling platforms (temporal solid, cloned material)
  * - orb_*       pickups (no collider)
+ * - bg_*        background mass (visual-only: no collider/trigger)
  * - everything else: static solid
  *
  * Sculta is Z-up; its GLB export already converts to Y-up [x, z, -y].
@@ -421,6 +445,16 @@ export async function loadLevel(
   scene.add(root);
   root.updateMatrixWorld(true);
 
+  // README #7 (safety): bila GLB lama masih membawa blok kotak raksasa di
+  // bawah/samping course, buang sebelum render.
+  const legacyBlocks: THREE.Object3D[] = [];
+  root.traverse((obj) => {
+    if (obj.name.startsWith('bg_tower_') || obj.name.startsWith('bg_side_')) {
+      legacyBlocks.push(obj);
+    }
+  });
+  for (const o of legacyBlocks) o.removeFromParent();
+
   interface Found {
     name: string;
     mesh: THREE.Mesh;
@@ -431,10 +465,10 @@ export async function loadLevel(
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
     const n = obj.name;
-    // Selective shadow casting (perf): flat FX/trigger pads and the giant
-    // safety floor do not need to cast; receivers skip tiny FX volumes.
+    // Selective shadow casting (perf): flat FX/trigger pads and bg_*
+    // background mass do not cast; receivers skip tiny FX volumes.
     const flatFx =
-      n === 'safety_floor' ||
+      n.startsWith('bg_') ||
       n.startsWith('laser_') ||
       n.startsWith('cp_') ||
       n.startsWith('finish_') ||
@@ -526,6 +560,12 @@ export async function loadLevel(
 
   found.forEach((entry, index) => {
     const { name, mesh, box } = entry;
+    // bg_*: massa latar visual-only (menara bawah platform, gedung sisi dekor
+    // di z=-5, skirt) — TIDAK pernah jadi collider/trigger. Kontrak baru
+    // upgrade aset 2026-12-14 menggantikan safety_floor yang dihapus total.
+    if (name.startsWith('bg_')) {
+      return;
+    }
     if (name.startsWith('orb_')) {
       pickups.push({
         name,
@@ -723,6 +763,19 @@ export async function loadLevel(
     f.mesh.add(shell);
   }
 
+  // Culling draw-call: gabungkan seluruh mesh statis (pad, platform, bg_*)
+  // per material + flag shadow. Mesh wallrun ber-child shell dilewati util.
+  root.updateMatrixWorld(true);
+  const mergeExclude = new Set<THREE.Object3D>([glows]);
+  const mergedDrawsSaved = mergeContainerMeshes(root, {
+    exclude: mergeExclude,
+    skip: (m) => isDynamicPart(m.name) || m.name.startsWith('lowgrav_'),
+    namePrefix: 'static',
+  });
+  if (mergedDrawsSaved > 0) {
+    console.info(`[Level ${cfg.id}] merge: ${mergedDrawsSaved} draw call dihemat`);
+  }
+
   const colliders: SolidCollider[] = [
     ...statics,
     ...movers.map((m) => ({ name: m.name, box: m.box })),
@@ -741,6 +794,22 @@ export async function loadLevel(
     instance.group.rotation.y = entry.rotY ?? 0;
     instance.group.scale.setScalar(entry.scale ?? 1);
     root.add(instance.group);
+    // Gabungkan mesh statis dalam prop (grup animasi dipertahankan) supaya
+    // tiap prop hanya butuh beberapa draw call per material.
+    instance.group.updateWorldMatrix(true, true);
+    const animatedObjs = new Set(instance.animations.map((a) => a.obj));
+    const innerExclude = new Set(animatedObjs);
+    innerExclude.delete(instance.group); // grup itu sendiri tetap ditelusuri
+    mergeContainerMeshes(instance.group, {
+      exclude: innerExclude,
+      namePrefix: `decor_${kind}`,
+    });
+    for (const obj of animatedObjs) {
+      if (obj !== instance.group) {
+        mergeContainerMeshes(obj, { namePrefix: `decor_${kind}_anim` });
+      }
+    }
+    if (instance.animations.length === 0) instance.group.userData.staticDecor = true;
     for (const anim of instance.animations) {
       anim.basePos.copy(anim.obj.position);
       animations.push(anim);
@@ -775,8 +844,29 @@ export async function loadLevel(
       wrap.position.set(entry.pos[0], entry.pos[1], entry.pos[2]);
       wrap.rotation.y = entry.rotY ?? 0;
       root.add(wrap);
+      wrap.updateWorldMatrix(true, true);
+      mergeContainerMeshes(wrap, { namePrefix: 'decor_glb' });
     } catch (err) {
       console.warn('[Level] decor GLB gagal dimuat:', entry.url, err);
+    }
+  }
+
+  // Gabungkan lintas prop decor statis (material bersama Decor.ts) menjadi
+  // satu mesh per material untuk seluruh level.
+  root.updateMatrixWorld(true);
+  const staticDecorGroups = new Set(
+    root.children.filter((c) => c.userData.staticDecor === true),
+  );
+  if (staticDecorGroups.size > 0) {
+    const outside = new Set(
+      root.children.filter((c) => !staticDecorGroups.has(c)),
+    );
+    const extraSaved = mergeContainerMeshes(root, {
+      exclude: outside,
+      namePrefix: 'decor_static',
+    });
+    if (extraSaved > 0) {
+      console.info(`[Level ${cfg.id}] decor merge: ${extraSaved} draw call dihemat`);
     }
   }
 

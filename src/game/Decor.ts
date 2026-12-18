@@ -92,6 +92,28 @@ const LAMP_HEAD_MAT = new THREE.MeshStandardMaterial({
   metalness: 0,
 });
 
+/** Resource modul dipakai ulang lintas level → jangan di-dispose saat unload. */
+for (const g of [BOX_GEO, CYL_GEO, SPHERE_GEO, CONE_GEO, PLANE_GEO, DISH_GEO, PALM_TRUNK_GEO]) {
+  g.userData.shared = true;
+}
+for (const m of [
+  STEEL_MAT,
+  STEEL_DARK_MAT,
+  RUST_MAT,
+  GALV_MAT,
+  TANK_MAT,
+  DARK_MAT,
+  DISH_MAT,
+  TRUNK_MAT,
+  LEAF_MAT,
+  COCONUT_MAT,
+  BEACON_MAT,
+  CRANE_YELLOW_MAT,
+  LAMP_HEAD_MAT,
+]) {
+  m.userData.shared = true;
+}
+
 /* ---------------- tekstur billboard (canvas buatan sendiri) ---------------- */
 
 let billboardTexture: THREE.CanvasTexture | null = null;
@@ -156,6 +178,7 @@ function getBillboardFaceMat(): THREE.MeshStandardMaterial {
       roughness: 0.55,
       metalness: 0,
     });
+    billboardFaceMat.userData.shared = true;
   }
   return billboardFaceMat;
 }

@@ -1,3 +1,8 @@
+/**
+ * Hud.ts — pembaruan DOM HUD saat bermain (waktu, level, checkpoint, orb,
+ * momentum/speedbar, jarak finish, pesan). Ditulis hemat: hanya berubah saat
+ * nilai terkuantisasi berubah.
+ */
 export function formatTime(sec: number): string {
   const safe = Math.max(0, sec);
   const totalCs = Math.round(safe * 100);

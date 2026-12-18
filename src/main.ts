@@ -16,6 +16,11 @@ import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
 import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SSRPass } from 'three/addons/postprocessing/SSRPass.js';
+import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { RGBShiftShader } from 'three/addons/shaders/RGBShiftShader.js';
 import { Sfx } from './game/Sfx';
 import { LEVELS, starsForTime } from './game/levels';
 import { loadSave, writeSave } from './game/progress';
@@ -23,6 +28,12 @@ import type { Settings } from './game/progress';
 import { Hud, formatTime } from './ui/Hud';
 import { Screens } from './ui/Screens';
 import './style.css';
+
+/**
+ * main.ts — entry point game: renderer + pipeline post-processing, loop
+ * utama, state flow (menu/playing/paused/complete), trigger level, dan
+ * adaptive quality. Semua konstanta fisika ada di game/constants.ts.
+ */
 
 type FlowState = 'menu' | 'playing' | 'paused' | 'complete';
 
@@ -145,6 +156,8 @@ const legs = new Legs(scene);
 // Contact blob shadow under the player (grounding cue, fades with height).
 let blobShadow: THREE.Mesh | null = null;
 let lastGroundY = 0;
+let lastGroundX = 0;
+let lastGroundZ = 0;
 try {
   const bc = document.createElement('canvas');
   bc.width = 128;
@@ -204,8 +217,53 @@ const composerTarget = new THREE.WebGLRenderTarget(composerSize.x, composerSize.
 });
 const composer = new EffectComposer(renderer, composerTarget);
 composer.addPass(new RenderPass(scene, camera));
+
+// Rendering-techniques upgrade: screen-space reflections (SSR),
+// screen-space ambient occlusion (SSAO), bloom (UnrealBloom) and
+// chromatic aberration (RGB shift). Each is optional (try/catch) so a
+// low-end GPU can still run the game with the base pipeline.
+const fxSize = new THREE.Vector2(composerSize.x, composerSize.y);
+let ssrPass: SSRPass | null = null;
+try {
+  ssrPass = new SSRPass({
+    renderer,
+    scene,
+    camera,
+    width: fxSize.x,
+    height: fxSize.y,
+    selects: null,
+    groundReflector: null,
+  });
+  composer.addPass(ssrPass);
+} catch (err) {
+  console.warn('[Parkour] SSRPass disabled:', err);
+}
+let ssaoPass: SSAOPass | null = null;
+try {
+  ssaoPass = new SSAOPass(scene, camera, fxSize.x, fxSize.y, 16);
+  composer.addPass(ssaoPass);
+} catch (err) {
+  console.warn('[Parkour] SSAOPass disabled:', err);
+}
+let bloomPass: UnrealBloomPass | null = null;
+try {
+  bloomPass = new UnrealBloomPass(fxSize, 0.55, 0.55, 0.8);
+  composer.addPass(bloomPass);
+} catch (err) {
+  console.warn('[Parkour] UnrealBloomPass disabled:', err);
+}
+let bokehPass: BokehPass | null = null;
+try {
+  bokehPass = new BokehPass(scene, camera, { focus: 1.0, aperture: 0.025, maxblur: 1.0 });
+  composer.addPass(bokehPass);
+} catch (err) {
+  console.warn('[Parkour] BokehPass disabled:', err);
+}
 const afterimagePass = new AfterimagePass(0);
 composer.addPass(afterimagePass);
+const chromaPass = new ShaderPass(RGBShiftShader);
+chromaPass.uniforms.amount.value = 0.002;
+composer.addPass(chromaPass);
 const vignettePass = new ShaderPass(VignetteShader);
 vignettePass.uniforms.offset.value = 0.95;
 vignettePass.uniforms.darkness.value = 1.15;
@@ -287,6 +345,14 @@ function applyQualityStep(): void {
   sun.castShadow = qualityHigh && qStep < 6;
   applyShadowMapSize(qStep >= 4 ? 512 : 1024);
   sun.shadow.radius = qStep >= 4 ? 1 : 2;
+  // New rendering passes (SSR / SSAO / bloom / chroma) follow the same
+  // gate as the skyline/glow: only on high quality.
+  const fxOn = qualityHigh && qStep < 5;
+  if (ssrPass) ssrPass.enabled = fxOn;
+  if (ssaoPass) ssaoPass.enabled = fxOn;
+  if (bloomPass) bloomPass.enabled = fxOn;
+  if (bokehPass) bokehPass.enabled = fxOn;
+  chromaPass.enabled = fxOn;
 }
 
 function adaptiveStepDown(): void {
@@ -440,6 +506,10 @@ document.addEventListener('visibilitychange', () => {
 function pauseGame(): void {
   if (state !== 'playing') return;
   state = 'paused';
+  const cfg = LEVELS[levelIndex];
+  screens.setPauseInfo(
+    `Level ${levelIndex + 1} — ${cfg.name} · ${formatTime(elapsed)}`,
+  );
   screens.show('pause');
   sfx.setWind(0);
 }
@@ -537,30 +607,44 @@ async function loadLevelIndex(index: number): Promise<boolean> {
   }
 }
 
+let playLoadInFlight = false;
+
+/**
+ * Mulai / ulang level: load level `index`, tampilkan HUD, kunci pointer
+ * (non-touch). Satu jalur untuk menu Play, tombol Restart, dan ?autoplay.
+ */
 async function startPlay(index: number): Promise<void> {
-  sfx.init();
-  const ok = await loadLevelIndex(index);
-  if (!ok || !player) {
-    screens.show('menu');
-    const sub = document.getElementById('menu-sub');
-    if (sub) sub.textContent = 'Gagal memuat level — coba lagi ya.';
-    return;
+  if (playLoadInFlight) return;
+  playLoadInFlight = true;
+  const btn = document.getElementById('btn-play') as HTMLButtonElement | null;
+  const sub = document.getElementById('menu-sub');
+  if (btn) btn.disabled = true;
+  const label = document.getElementById('play-label');
+  if (label) label.textContent = 'Memuat level…';
+  if (sub) sub.textContent = 'Memuat level…';
+  try {
+    sfx.init();
+    const ok = await loadLevelIndex(index);
+    if (!ok || !player) {
+      screens.show('menu');
+      if (btn) btn.disabled = false;
+      screens.refreshMenu();
+      if (sub) sub.textContent = 'Gagal memuat level — coba lagi ya.';
+      return;
+    }
+    state = 'playing';
+    screens.show(null);
+    if (!input.isTouch) input.requestLock();
+    if (btn) btn.disabled = false;
+    screens.refreshMenu();
+    if (sub) sub.textContent = '';
+  } finally {
+    playLoadInFlight = false;
   }
-  state = 'playing';
-  screens.show(null);
-  if (!input.isTouch) input.requestLock();
 }
 
-async function restartLevel(): Promise<void> {
-  sfx.init();
-  const ok = await loadLevelIndex(levelIndex);
-  if (!ok || !player) {
-    screens.show('menu');
-    return;
-  }
-  state = 'playing';
-  screens.show(null);
-  if (!input.isTouch) input.requestLock();
+function restartLevel(): Promise<void> {
+  return startPlay(levelIndex);
 }
 
 function completeLevel(): void {
@@ -611,12 +695,7 @@ function updateMovers(): void {
     const ay = m.cfg.axis === 'y' ? d : 0;
     const az = m.cfg.axis === 'z' ? d : 0;
     m.delta.set(ax, ay, az);
-    m.mesh.position.set(
-      m.basePos.x + (m.cfg.axis === 'x' ? offset : 0),
-      m.basePos.y + ay + (m.cfg.axis === 'y' ? offset - d : 0),
-      m.basePos.z + (m.cfg.axis === 'z' ? offset : 0),
-    );
-    // Direct absolute placement (base + full offset on the mover axis):
+    // Absolute placement: base + full offset on the mover axis.
     m.mesh.position.copy(m.basePos);
     if (m.cfg.axis === 'x') m.mesh.position.x += offset;
     else if (m.cfg.axis === 'y') m.mesh.position.y += offset;
@@ -921,14 +1000,24 @@ function animate(): void {
     }
     dust?.update(dt);
     if (blobShadow) {
-      if (player.grounded) lastGroundY = player.feet.y;
+      if (player.grounded) {
+        lastGroundY = player.feet.y;
+        lastGroundX = player.feet.x;
+        lastGroundZ = player.feet.z;
+      }
       const bh = Math.max(0, player.feet.y - lastGroundY);
       const bop = THREE.MathUtils.clamp(0.34 - bh * 0.055, 0, 0.34);
       blobShadow.position.set(player.feet.x, lastGroundY + 0.03, player.feet.z);
       const bsc = 1 + bh * 0.1;
       blobShadow.scale.set(bsc, bsc, 1);
       (blobShadow.material as THREE.MeshBasicMaterial).opacity = bop;
-      blobShadow.visible = bop > 0.01 && state === 'playing';
+      // Tanpa safety_floor: disc tak boleh melayang di void — sembunyikan saat
+      // airborne jauh secara horizontal dari titik grounded terakhir, atau saat
+      // jatuh di bawah bidang tanah terakhir (bh ter-clamp 0 menipu opacity).
+      const dh = Math.hypot(player.feet.x - lastGroundX, player.feet.z - lastGroundZ);
+      const belowGround = player.feet.y < lastGroundY - 0.5;
+      blobShadow.visible =
+        bop > 0.01 && state === 'playing' && (player.grounded || dh < 1.5) && !belowGround;
     }
     streaks?.update(dt, player.feet, player.vel);
     if (player) motes?.update(dt, player.feet);
@@ -973,11 +1062,13 @@ function animate(): void {
 applySettings(save.settings);
 void (async () => {
   const ok = await loadLevelIndex(save.progress.lastLevel);
-  if (!ok) {
-    const sub = document.getElementById('menu-sub');
-    if (sub) sub.textContent = 'Gagal memuat level — reload halaman ya.';
+  if (state === 'menu') {
+    if (!ok) {
+      const sub = document.getElementById('menu-sub');
+      if (sub) sub.textContent = 'Gagal memuat level — reload halaman ya.';
+    }
+    screens.show('menu');
   }
-  screens.show('menu');
   // Dev/QA affordance: ?autoplay&level=1 jumps straight into a level
   // (used for headless screenshots; harmless in production).
   const params = new URLSearchParams(window.location.search);
@@ -997,6 +1088,3 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
 });
-
-// Keep formatTime referenced for downstream tooling parity.
-void formatTime;

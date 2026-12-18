@@ -1,19 +1,27 @@
 # Credits — Third-Party Assets
 
-## 3DModels from freegameui.net (CC0 1.0)
+## CC0 1.0 — no attribution required (listed as thanks)
 
-The following decor models in `public/decor/` are from
-[Free Game 3D Assets](https://3d.freegameui.net), released under
-[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) —
-no attribution required:
+- Buildings, roads, industrial & suburban kits (`public/decor-kenney/`) —
+  **Kenney** (https://kenney.nl) — CC0 1.0.
+- Roof antenna + small antenna (`public/decor-pp/roof-antenna-quaternius.glb`,
+  `antenna-quaternius.glb`) — **Quaternius** via Poly Pizza — CC0 1.0.
+- Satellite dish (`public/decor-pp/satdish-kenney.glb`) — **Kenney** via
+  Poly Pizza — CC0 1.0.
+- Sculta-built decor GLBs (`public/decor-sculta/`: crane, watertower, radar,
+  observatory) — made in-house with Sculta.
 
-- `streetlight.glb` — Tokyo Streetlight Kit
-- `convex-mirror.glb` — Convex Traffic Mirror
-- `bike-rack.glb` — Bicycle Parking Rack Kit
+## CC-BY 3.0 — attribution required
 
-Per the source site's request: when publishing a game using these assets on
-Steam, the App Store, Google Play, or similar platforms, declare that
-AI-generated material was used, following each platform's rules.
+- "Air conditioner" by **Poly by Google**,
+  https://poly.pizza/m/4m3lja-ZCkA — CC-BY 3.0. Used as `public/decor-pp/ac-google.glb`.
+- "Roof Exit" by **J-Toastie**, https://poly.pizza/m/GEB4pWBI8l — CC-BY 3.0.
+  Used as `public/decor-pp/roof-exit.glb`.
 
-All other geometry, textures, and effects in this game are made in-house
-(Sculta level parts, procedural canvas textures, code-built props).
+## Notes
+
+- The previous freegameui.net decor set (17 MB, 148–225 draw calls/level) was
+  replaced 2026-12-14 by the CC0 Kenney core kit above (~1.2 MB); the old
+  files are archived outside `public/` and no longer shipped.
+- All other geometry, textures, and effects in this game are made in-house
+  (Sculta level parts, procedural canvas textures, code-built props).

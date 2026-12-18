@@ -1,3 +1,8 @@
+/**
+ * PlayerController.ts — fisika gerak pemain: auto-run, lompat/double jump,
+ * wall-run/wall-slide, slide, momentum flow, dan tabrakan dengan collider
+ * level. Konstanta tuning ada di constants.ts (tidak diubah di sini).
+ */
 import * as THREE from 'three';
 import { TUNING, PLAYER_HALF } from './constants';
 import type { LevelData } from './Level';
@@ -624,10 +629,12 @@ export class PlayerController {
     }
 
     // 7) Triggers / fall handling / label.
+    // Void di bawah course (safety_floor dihapus total 2026-12-14): satu-satunya
+    // kill-check adalah threshold relatif checkpoint ini — dievaluasi tiap substep
+    // tanpa syarat state, jadi jatuh bebas/wall-slide/lowgrav-sink selalu berakhir
+    // respawn (maks ~0.65s normal, ~1.1s di lowgrav 0.35).
     this.checkTriggers();
-    if (this.grounded && this._landedName === 'safety_floor') {
-      this.respawn();
-    } else if (this.feet.y < this.respawnPoint.y - 6) {
+    if (this.feet.y < this.respawnPoint.y - 6) {
       this.respawn();
     }
     this.stateLabel = this.wallRunning

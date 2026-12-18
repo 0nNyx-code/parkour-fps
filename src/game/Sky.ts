@@ -333,14 +333,17 @@ function createSkylineRing(
     const width = 8 + rng() * 14; // 8–22 m (sumbu tangensial)
     const depth = 8 + rng() * 10; // 8–18 m (sumbu radial)
     const height = heightMin + rng() * (heightMax - heightMin);
+    // Alas di street plane y=-80 (safety_floor sudah dihapus total — kota
+    // sekarang "di bawah", bukan terpotong di y=0). Ringgit dipusatkan ke
+    // tengah course (z=-45), bukan origin.
     dummy.position.set(
       Math.cos(angle) * ringRadius,
-      height / 2,
-      Math.sin(angle) * ringRadius,
+      height / 2 - 40,
+      Math.sin(angle) * ringRadius - 45,
     );
     // Lebar sejajar tangensial ring; jitter yaw kecil agar tidak kaku.
     dummy.rotation.set(0, -angle - Math.PI / 2 + (rng() - 0.5) * 0.3, 0);
-    dummy.scale.set(width, height, depth);
+    dummy.scale.set(width, height + 80, depth);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
   }
@@ -539,6 +542,73 @@ export function createSky(
   scene.add(skylineNear);
   scene.add(skylineFar);
 
+  // Void di bawah course (upgrade void 2026-12-14): street plane di y=-80
+  // (1 draw, tekstur grid jalan canvas) + cloud puffs opaque instanced di sisi
+  // course (1 draw, tanpa blending — murah di Mali-G52). Keduanya statik di
+  // ruang dunia, tidak pernah jadi collider, ikut toggle skyline di quality step.
+  const streetCanvas = document.createElement('canvas');
+  streetCanvas.width = 512;
+  streetCanvas.height = 512;
+  const sctx = streetCanvas.getContext('2d')!;
+  sctx.fillStyle = '#262a31';
+  sctx.fillRect(0, 0, 512, 512);
+  const srnd = mulberry32(4242);
+  for (let i = 0; i < 90; i++) {
+    sctx.fillStyle = srnd() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.16)';
+    sctx.fillRect(srnd() * 512, srnd() * 512, 12 + srnd() * 40, 12 + srnd() * 40);
+  }
+  sctx.fillStyle = '#41464f';
+  for (let p = 0; p < 512; p += 128) {
+    sctx.fillRect(p, 0, 34, 512);
+    sctx.fillRect(0, p, 512, 34);
+  }
+  sctx.fillStyle = 'rgba(232,205,120,0.75)';
+  for (let p = 17; p < 512; p += 128) {
+    for (let d = 4; d < 512; d += 36) {
+      sctx.fillRect(p, d, 3, 16);
+      sctx.fillRect(d, p, 16, 3);
+    }
+  }
+  const streetTex = new THREE.CanvasTexture(streetCanvas);
+  streetTex.wrapS = streetTex.wrapT = THREE.RepeatWrapping;
+  streetTex.repeat.set(18, 18);
+  streetTex.colorSpace = THREE.SRGBColorSpace;
+  streetTex.anisotropy = 4;
+  const streetPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(700, 700),
+    new THREE.MeshBasicMaterial({ map: streetTex, fog: true }),
+  );
+  streetPlane.name = 'streetPlane';
+  streetPlane.rotation.x = -Math.PI / 2;
+  streetPlane.position.set(0, -80, -45);
+  streetPlane.castShadow = false;
+  streetPlane.receiveShadow = false;
+  scene.add(streetPlane);
+
+  const cloudPuffMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true });
+  const cloudWhite = new THREE.Color(0xffffff);
+  const cloudPuffs = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 0),
+    cloudPuffMat,
+    26,
+  );
+  cloudPuffs.name = 'cloudPuffs';
+  const puffDummy = new THREE.Object3D();
+  for (let i = 0; i < 26; i++) {
+    const a = rng() * Math.PI * 2;
+    const r = 26 + rng() * 55;
+    puffDummy.position.set(Math.cos(a) * r, -24 - rng() * 16, Math.sin(a) * r - 45);
+    puffDummy.rotation.set(0, rng() * Math.PI, 0);
+    puffDummy.scale.set(5 + rng() * 9, 1.6 + rng() * 1.8, 3.5 + rng() * 5);
+    puffDummy.updateMatrix();
+    cloudPuffs.setMatrixAt(i, puffDummy.matrix);
+  }
+  cloudPuffs.instanceMatrix.needsUpdate = true;
+  cloudPuffs.castShadow = false;
+  cloudPuffs.receiveShadow = false;
+  cloudPuffs.frustumCulled = false;
+  scene.add(cloudPuffs);
+
   return {
     group,
     sunDir,
@@ -552,6 +622,7 @@ export function createSky(
       skylineNearMaterial.color.setHex(p.skylineNear);
       skylineFarMaterial.color.setHex(p.skylineFar);
       cloudMaterial.opacity = p.cloudOpacity;
+      cloudPuffMat.color.copy(horizonColor).lerp(cloudWhite, 0.35);
       starMaterial.opacity = p.starOpacity;
       halo.position.copy(sunDir).multiplyScalar(44);
       haloMaterial.color.setHex(p.sunGlow);
@@ -566,6 +637,8 @@ export function createSky(
     setSkylineVisible(v: boolean): void {
       skylineNear.visible = v;
       skylineFar.visible = v;
+      streetPlane.visible = v;
+      cloudPuffs.visible = v;
     },
   };
 }
