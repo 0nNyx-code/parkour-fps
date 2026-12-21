@@ -2,6 +2,9 @@
 #include "ui.h"
 #include "audio.h"
 #include "rlgl.h"
+#ifdef PZ_WEB
+#include <emscripten.h>
+#endif
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -175,6 +178,17 @@ static void clipOn(float x0, float x1) { gClipX0 = x0 * gS; gClipX1 = x1 * gS; }
 static void clipOff() { gClipX0 = -1e9f; gClipX1 = 1e9f; }
 static Color hexc(uint32_t h, float a = 1.0f) { return Color{ (unsigned char)((h >> 16) & 255), (unsigned char)((h >> 8) & 255), (unsigned char)(h & 255), (unsigned char)(a * 255) }; }
 
+// GosGilA company mark (assets/logo.png) — lazy loaded, used by splash + top bar
+static Texture2D gLogo; static bool gLogoLoaded = false;
+static Texture2D& logoTex() {
+    if (!gLogoLoaded) {
+        gLogo = LoadTexture("assets/logo.png");
+        if (gLogo.id) SetTextureFilter(gLogo, TEXTURE_FILTER_BILINEAR);
+        gLogoLoaded = true;
+    }
+    return gLogo;
+}
+
 static Rectangle VR(float x, float y, float w, float h) { return Rectangle{ x * gS, y * gS, w * gS, h * gS }; }
 
 void init() {
@@ -243,6 +257,68 @@ void text(const char* s, float x, float y, float size, Color c, int align, int f
     float px = x * gS;
     if (align == 1) px -= wpx * 0.5f; else if (align == 2) px -= wpx;
     txtBuild(F, s, px, y * gS, size * gS, c, spacing * gS);
+    txtFlushTex(F.tex);
+}
+
+// ---- kinetic typography (insp. cinetic-studio: stagger, fast focus shift, typewriter)
+// mode 0 = drop-in (stagger), 1 = typewriter, 2 = wave, 3 = slide-in from right, 4 = pop
+void textKin(const char* s, float x, float y, float size, Color c, int align, int fontId, float spacing,
+             int mode, float t, float stagger, float dur, float amp) {
+    if (!s || !*s || c.a == 0) return;
+    UFont& F = gUF[fontId];
+    if (!F.ok) return;
+    gTxtW = (float)GetScreenWidth(); gTxtH = (float)GetScreenHeight();
+    float wpx = txtWidth(F, s, size * gS, spacing * gS);
+    float px = x * gS;
+    if (align == 1) px -= wpx * 0.5f; else if (align == 2) px -= wpx;
+    float py = y * gS, sz = size * gS, sp = spacing * gS, sc = sz / (float)F.px;
+    float pen = px;
+    int n = (int)strlen(s);
+    for (int i = 0; i < n; i++) {
+        int idx = (unsigned char)s[i] - 32;
+        float adv = (idx >= 0 && idx <= 94) ? F.g[idx].adv * sc + sp : sz * 0.4f;
+        float a = 1.0f, dx = 0.0f, dy = 0.0f, scl = 1.0f;
+        float lt = t - i * stagger;
+        if (mode == 0) {
+            float k = clampf(lt / pzmax(dur, 0.001f), 0.0f, 1.0f);
+            float e = 1.0f - powf(1.0f - k, 3.0f);
+            dy = -(1.0f - e) * amp * sz;
+            a = clampf(k * 2.4f, 0.0f, 1.0f);
+        } else if (mode == 1) {
+            a = lt > 0.0f ? 1.0f : 0.0f;
+            if (lt > 0.0f && lt < 0.07f) dx = amp * sz * (1.0f - lt / 0.07f);
+        } else if (mode == 2) {
+            dy = sinf(t * 2.6f + i * 0.5f) * amp * sz * 0.055f;
+        } else if (mode == 3) {
+            float k = clampf(lt / pzmax(dur, 0.001f), 0.0f, 1.0f);
+            float e = 1.0f - powf(1.0f - k, 3.0f);
+            dx = (1.0f - e) * amp * sz;
+            a = clampf(k * 2.0f, 0.0f, 1.0f);
+        } else {
+            float k = clampf(lt / pzmax(dur, 0.001f), 0.0f, 1.0f);
+            float e = 1.0f - powf(1.0f - k, 3.0f);
+            scl = 0.55f + 0.45f * e + sinf(k * 3.14159f) * 0.10f * (1.0f - k);
+            a = clampf(k * 1.6f, 0.0f, 1.0f);
+        }
+        if (a > 0.004f && idx >= 0 && idx <= 94) {
+            const UGlyph& g = F.g[idx];
+            if (g.w > 1.0f && g.h > 1.0f) {
+                float gx = pen + g.ox * sc + g.w * sc * 0.5f + dx;
+                float gy = py + g.oy * sc + g.h * sc * 0.5f + dy;
+                float hw = g.w * sc * 0.5f * scl, hh = g.h * sc * 0.5f * scl;
+                float x0 = gx - hw, y0 = gy - hh, x1 = gx + hw, y1 = gy + hh;
+                float fa = (c.a / 255.0f) * a;
+                float fr = c.r / 255.0f, fg = c.g / 255.0f, fb = c.b / 255.0f;
+                TVertex v0{ x0, y0, g.u0, g.v0, fr, fg, fb, fa };
+                TVertex v1{ x1, y0, g.u1, g.v0, fr, fg, fb, fa };
+                TVertex v2{ x1, y1, g.u1, g.v1, fr, fg, fb, fa };
+                TVertex v3{ x0, y1, g.u0, g.v1, fr, fg, fb, fa };
+                gTxtVerts.push_back(v0); gTxtVerts.push_back(v1); gTxtVerts.push_back(v2);
+                gTxtVerts.push_back(v0); gTxtVerts.push_back(v2); gTxtVerts.push_back(v3);
+            }
+        }
+        pen += adv;
+    }
     txtFlushTex(F.tex);
 }
 
@@ -343,7 +419,11 @@ void renderSignAtlas(World& w) {
 // ---------------------------------------------------------------- shared chrome
 static void topBar(AppState& A, const char* crumb) {
     float W = VW();
-    text("Z-CORP // CAMPUS OS", 44, 26, 11, C_DIM, 0, F_SMALL, 0.8f);
+    {
+        Texture2D& lg = logoTex();
+        if (lg.id) DrawTexturePro(lg, Rectangle{ 0, 0, (float)lg.width, (float)lg.height }, Rectangle{ 44 * gS, 17 * gS, 25 * gS, 26 * gS }, Vector2{ 0, 0 }, 0.0f, Color{ 255, 255, 255, 225 });
+        text("GOSGILA // CAMPUS OS", 77, 26, 11, C_DIM, 0, F_SMALL, 0.8f);
+    }
     // right pill
     float px = W - 44 - 172;
     rrect(px, 20, 172, 26, 13, colA(C_WHITE, 0.07f));
@@ -362,7 +442,7 @@ static void bottomBar(AppState& A) {
     bar(150, H - 23, 86, 4, 0.64f, C_CYAN);
     text("LV.12", 244, H - 30, 10, C_DIM, 0, F_SMALL, 0.8f);
     // ticker (clipped between x0..x1)
-    const char* msg = "  Z-CORP TRIALS SEASON 03  //  SOLAR CAMPUS  //  SEMUA TRIAL DIBUKA  //  REKOR TERSIMPAN LOKAL  //  LARI. LOMPAT. TEMPEL. ULANGI.";
+    const char* msg = "  GOSGILA TRIALS SEASON 03  //  SOLAR CAMPUS  //  SEMUA TRIAL DIBUKA  //  REKOR TERSIMPAN LOKAL  //  LARI. LOMPAT. TEMPEL. ULANGI.";
     float tw = textW(msg, 11, F_SMALL, 0.9f);
     float off = fmodf(A.time * 46.0f, tw);
     float cx0 = W * 0.5f - 230, cx1 = W * 0.5f + 230;
@@ -388,47 +468,118 @@ static void screenHeader(AppState& A, const char* kicker, const char* title, con
 }
 
 // ---------------------------------------------------------------- MAIN MENU
-// CP2077 / Ghostrunner / Persona-5 inspired: RGB-split glitch on selection (one
-// glitch effect per view), decode subtitles, L-bracket reticles, mono telemetry
-// readouts, kinetic equalizer. The 3D camera reacts to the selection (main.cpp).
-namespace {
-float gMenuGlitchT = 0.0f;
-int gMenuSelLast = -1, gMenuPrevLast = -1;
-float gMenuLastTime = -1.0f;
-const char GLYPH_POOL[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@$/|<>";
-void decodeInto(char* buf, int cap, const char* src, float prog, int seed, float t) {
-    int n = (int)strlen(src);
-    int reveal = (int)(prog * (n + 1));
-    unsigned fb = (unsigned)(t * 26.0f);
-    for (int i = 0; i < n && i < cap - 1; i++) {
-        if (src[i] == ' ') { buf[i] = ' '; continue; }
-        if (i < reveal) { buf[i] = src[i]; continue; }
-        unsigned h = (unsigned)(i + 1) * 73856093u ^ (unsigned)(seed + 1) * 19349663u ^ fb * 83492791u;
-        buf[i] = GLYPH_POOL[h % (sizeof(GLYPH_POOL) - 1)];
+static bool sBootDone = false;
+static int sPrevLi = -1;
+static float sSweepStart = -9.0f;
+static float sLastT = -1.0f;
+static int sSelPrev = -1;
+static float sSelT = -9.0f;
+// intro stage machine: 0 = GosGilA logo splash, 1 = boot panel, 2 = menu
+static int sIntroStage = 0;
+static float sIntroT0 = -1.0f;
+static float sMenuT0 = -1.0f;
+
+// ---- GosGilA company logo splash: short fade in -> hold -> fade out (first entry only)
+static void drawLogoSplash(float t, float W, float H) {
+    rect(0, 0, W, H, Color{ 4, 8, 14, 255 });
+    // faint perspective floor grid
+    float hy = H * 0.78f;
+    for (int i = 0; i < 8; i++) line(0, hy + i * i * 3.2f + 2, W, hy + i * i * 3.2f + 2, 1.0f, colA(C_CYAN, 0.030f - i * 0.003f));
+    for (int i = -8; i <= 8; i++) { float x = W * 0.5f + i * 90; line(W * 0.5f + (x - W * 0.5f) * 0.45f, hy, x * 1.0f + (x - W * 0.5f) * 1.3f, H, 1.0f, colA(C_CYAN, 0.022f)); }
+    drawScanlines();
+    // fade envelope: in 0..0.45, hold, out 1.50..2.00
+    float fin = clampf(t / 0.45f, 0.0f, 1.0f); fin = 1.0f - powf(1.0f - fin, 3.0f);
+    float fout = 1.0f - clampf((t - 1.50f) / 0.50f, 0.0f, 1.0f); fout = fout * fout;
+    float a = fin * fout;
+    float e = 1.0f - powf(1.0f - clampf(t / 0.85f, 0.0f, 1.0f), 3.0f);
+    float sc = 1.0f + 0.05f * (1.0f - e) - 0.012f * clampf((t - 0.85f) / 1.1f, 0.0f, 1.0f);
+    float lw = 414.0f * 1.02f, lh = 438.0f * 1.02f;
+    if (lh > H * 0.60f) { float k = H * 0.60f / lh; lw *= k; lh *= k; }
+    lw *= sc; lh *= sc;
+    float cx = W * 0.5f, cy = H * 0.5f - 14;
+    Texture2D& lg = logoTex();
+    if (lg.id) {
+        Rectangle src{ 0, 0, (float)lg.width, (float)lg.height };
+        Rectangle dst{ cx - lw * 0.5f, cy - lh * 0.5f, lw, lh };
+        DrawTexturePro(lg, src, Rectangle{ cx - lw * 0.545f, cy - lh * 0.545f, lw * 1.09f, lh * 1.09f }, Vector2{ (float)lg.width * 0.5f, (float)lg.height * 0.5f }, 0.0f, Color{ 255, 255, 255, (unsigned char)(a * 200) });
+        DrawTexturePro(lg, src, Rectangle{ cx - lw * 0.51f, cy - lh * 0.51f, lw * 1.02f, lh * 1.02f }, Vector2{ (float)lg.width * 0.5f, (float)lg.height * 0.5f }, 0.0f, Color{ 255, 255, 255, (unsigned char)(a * 70) });
+        DrawTexturePro(lg, src, dst, Vector2{ (float)lg.width * 0.5f, (float)lg.height * 0.5f }, 0.0f, Color{ 255, 255, 255, (unsigned char)(a * 255) });
     }
-    buf[n < cap - 1 ? n : cap - 1] = '\0';
+    // cyan scan sweep across the mark during the hold
+    {
+        float sw = clampf((t - 0.32f) / 0.80f, 0.0f, 1.0f);
+        if (sw > 0.0f && sw < 1.0f) {
+            float sy = cy - lh * 0.56f + sw * lh * 1.12f;
+            rect(cx - lw * 0.58f, sy, lw * 1.16f, 1.8f, colA(C_CYAN, 0.5f * sinf(sw * 3.14159f) * a));
+        }
+    }
+    // caption typewriter under the mark
+    textKin("GOSGILA  //  SOLAR CAMPUS DIVISION", cx, cy + lh * 0.5f + 24, 11, colA(C_WHITE, 0.62f * a), 1, F_SMALL, 2.8f, 1, t - 0.50f, 0.020f, 0.07f, 0.5f);
+    // corner metadata
+    text("EST. 2087", 48, 36, 10, colA(C_WHITE, 0.32f * a), 0, F_MONO, 1.4f);
+    text("CAMPUS OS // v3", W - 48, 36, 10, colA(C_WHITE, 0.32f * a), 2, F_MONO, 1.4f);
+    text("TEKAN APA SAJA UNTUK LEWATI", cx, H - 56, 10, colA(C_WHITE, (0.28f + 0.22f * sinf(t * 5.0f)) * a), 1, F_SMALL, 1.6f);
 }
-void brackets(float x, float y, float w, float h, float len, Color c) {
-    corner(x, y, 1, 1, len, c);
-    corner(x + w, y, -1, 1, len, c);
-    corner(x, y + h, 1, -1, len, c);
-    corner(x + w, y + h, -1, -1, len, c);
+
+// Cyberpunk-style diagnostic boot panel, shown once per process over the live menu scene
+static void drawBootOverlay(AppState& A, float t) {
+    float W = VW(), H = VH(); (void)A;
+    rect(0, 0, W, H, Color{ 3, 7, 12, 236 });
+    float pw = 560, ph = 300, px = W * 0.5f - pw * 0.5f, py = H * 0.5f - ph * 0.5f;
+    panel(px, py, pw, ph, 4, Color{ 8, 16, 26, 250 }, colA(C_CYAN, 0.35f));
+    corner(px - 8, py - 8, 1, 1, 22, C_CYAN);
+    corner(px + pw + 8, py - 8, -1, 1, 22, C_CYAN);
+    corner(px - 8, py + ph + 8, 1, -1, 22, C_CYAN);
+    corner(px + pw + 8, py + ph + 8, -1, -1, 22, C_CYAN);
+    text("GOSGILA CAMPUS OS", px + 24, py + 20, 13, C_CYAN, 0, F_SMALL, 2.0f);
+    text("BOOT SEQUENCE // v3.0", px + pw - 24, py + 22, 10, C_DIM2, 2, F_SMALL, 1.0f);
+    rect(px + 24, py + 48, pw - 48, 1, colA(C_WHITE, 0.15f));
+    const char* lines[5] = { "RENDER CORE .......", "PHYSICS SOLVER ......", "AUDIO ENGINE ........", "NEURAL LINK .........", "CAMPUS UPLINK ......." };
+    for (int i = 0; i < 5; i++) {
+        float lt = 0.22f + i * 0.30f;
+        if (t < lt) break;
+        float a = clampf((t - lt) / 0.12f, 0, 1);
+        textKin(lines[i], px + 28, py + 64 + i * 26, 12, colA(C_WHITE, 0.85f), 0, F_MONO, 0.6f, 1, t - lt, 0.014f, 0.06f, 0.45f);
+        if (t >= lt + 0.30f) textKin("OK", px + pw - 30, py + 64 + i * 26, 12, colA(C_GREEN, a), 2, F_MONO, 0.6f, 4, t - lt - 0.30f, 0.03f, 0.18f, 0.5f);
+    }
+    float f = clampf(t / 1.9f, 0, 1);
+    bar(px + 28, py + ph - 56, pw - 56, 5, f, C_CYAN);
+    char pct[16]; snprintf(pct, 16, "%03d%%", (int)(f * 100));
+    text(pct, px + pw - 28, py + ph - 80, 11, C_DIM, 2, F_MONO, 0.6f);
+    text("TEKAN APA SAJA UNTUK LEWATI", W * 0.5f, py + ph + 18, 10, colA(C_WHITE, 0.45f + 0.30f * sinf(t * 4.0f)), 1, F_SMALL, 1.6f);
+    if (t > 2.3f) sBootDone = true;
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsKeyPressed(KEY_ESCAPE)) sBootDone = true;
 }
-} // namespace
 
 void drawMenu(AppState& A) {
     S();
     float W = VW(), H = VH(), t = A.time;
-    // glitch state machine: fires on selection/preview change (also once on boot)
-    float dt = (gMenuLastTime < 0.0f) ? 0.016f : pzmax(0.0f, t - gMenuLastTime);
-    gMenuLastTime = t;
-    if (A.menuSel != gMenuSelLast || A.menuPreview != gMenuPrevLast) {
-        gMenuGlitchT = 0.26f; gMenuSelLast = A.menuSel; gMenuPrevLast = A.menuPreview;
+    float dt = sLastT < 0.0f ? 0.016f : clampf(t - sLastT, 0.0f, 0.1f);
+    sLastT = t; (void)dt;
+#ifdef PZ_WEB
+    // QA / dev: ?nointro=1 skips the splash + boot
+    static int sNoIntroQ = -1;
+    if (sNoIntroQ < 0) sNoIntroQ = EM_ASM_INT({ return /[?&]nointro=1/.test(location.search) ? 1 : 0; });
+    if (sNoIntroQ == 1 && sIntroStage < 2) { sIntroStage = 2; sMenuT0 = t; }
+#endif
+    // one-time intro: GosGilA logo splash -> boot panel -> menu
+    if (sIntroStage < 2) {
+        if (sIntroT0 < 0.0f) sIntroT0 = t;
+        float it = t - sIntroT0;
+        bool skip = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE) || IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
+        if (sIntroStage == 0) {
+            drawLogoSplash(it, W, H);
+            if (it > 2.05f || (skip && it > 0.25f)) { sIntroStage = 1; sIntroT0 = t; sBootDone = false; }
+            drawFps(A);
+            return;
+        }
+        drawBootOverlay(A, it);
+        if (!sBootDone) { drawFps(A); return; }
+        sIntroStage = 2; sMenuT0 = t;
+        drawFps(A);
+        return;   // consume the skip key: never confirm the menu on the same frame
     }
-    gMenuGlitchT = pzmax(0.0f, gMenuGlitchT - dt);
-    float gl = gMenuGlitchT / 0.26f;      // 1 -> 0 glitch envelope
-    float decProg = 1.0f - gl;            // decode progress 0 -> 1
-
+    if (sMenuT0 < 0.0f) sMenuT0 = t;
     // readability scrims over the 3D backdrop (keep the scene visible on the right)
     rect(0, 0, W, H, Color{ 6, 12, 22, 66 });
     DrawRectangleGradientEx(VR(0, 0, W * 0.70f, H), Color{ 6, 12, 22, 246 }, Color{ 6, 12, 22, 246 }, Color{ 6, 12, 22, 0 }, Color{ 6, 12, 22, 0 });
@@ -439,72 +590,60 @@ void drawMenu(AppState& A) {
     topBar(A, nullptr);
 
     // ---- watermark season number
-    text("03", W - 56, 60, 240, colA(C_WHITE, 0.045f), 2, F_DISP, 2);
+    text("03", W - 56, 60, 240, colA(C_WHITE, 0.045f), 2, F_DISP);
 
-    // ---- brand block (+ RGB-split glitch ghosts + kinetic equalizer)
+    // ---- brand block (chromatic glitch on ZERO every ~4.7 s)
     float bx = 48, by = 60;
-    rect(bx, by + 6, 5, 96, C_CORAL);
-    float pw = textW("PARKOUR", 104, F_DISP, 2.0f);
-    float zw = textW("ZERO", 104, F_DISP, 2.0f);
-    float zx = bx + 20 + pw + 84;
-    if (gl > 0.02f) {
-        float j = 1.0f + 3.5f * gl;
-        text("PARKOUR", bx + 20 - j, by - 6, 104, colA(C_CORAL, 0.40f * gl), 0, F_DISP, 2.0f);
-        text("PARKOUR", bx + 20 + j, by - 6, 104, colA(C_CYAN, 0.40f * gl), 0, F_DISP, 2.0f);
+    float mt = t - sMenuT0;   // seconds since menu appeared -> kinetic entry
+    rect(bx, by + 6, 5, 96, colA(C_CORAL, clampf(mt / 0.25f, 0.0f, 1.0f)));
+    textKin("PARKOUR", bx + 20, by - 6, 104, C_WHITE, 0, F_DISP, 2.0f, 0, mt, 0.030f, 0.40f, 0.85f);
+    float zx = bx + 20 + textW("PARKOUR", 104, F_DISP, 2.0f) + 6;
+    textKin("//", zx, by + 46, 104, colA(C_CORAL, 0.95f), 0, F_DISP, 0.0f, 0, mt - 0.24f, 0.030f, 0.30f, 0.60f);
+    zx += textW("//", 104, F_DISP, 0.0f) + 8;
+    float gt = fmodf(t, 4.7f);
+    if (gt < 0.13f && mt > 0.85f) {
+        float gx = sinf(t * 97.0f) * 3.0f;
+        text("ZERO", zx + gx, by + 46, 104, colA(C_CORAL, 0.85f), 0, F_DISP, 2.0f);
+        text("ZERO", zx - gx, by + 46, 104, C_CYAN, 0, F_DISP, 2.0f);
+    } else {
+        textKin("ZERO", zx, by + 46, 104, C_CYAN, 0, F_DISP, 2.0f, 0, mt - 0.30f, 0.035f, 0.45f, 0.90f);
     }
-    text("PARKOUR", bx + 20, by - 6, 104, C_WHITE, 0, F_DISP, 2.0f);
-    text("//", bx + 20 + pw + 6, by + 46, 104, colA(C_CORAL, 0.95f), 0, F_DISP, 0.0f);
-    if (gl > 0.02f) {
-        float j = 1.0f + 4.0f * gl;
-        text("ZERO", zx - j, by + 46, 104, colA(C_CORAL, 0.55f * gl), 0, F_DISP, 2.0f);
-        text("ZERO", zx + j, by + 46, 104, colA(C_WHITE, 0.30f * gl), 0, F_DISP, 2.0f);
-    }
-    text("ZERO", zx, by + 46, 104, C_CYAN, 0, F_DISP, 2.0f);
-    // kinetic equalizer right of the brand
-    float eqx = zx + zw + 20;
-    for (int i = 0; i < 4; i++) {
-        float bh = 5.0f + 13.0f * fabsf(sinf(t * (2.2f + i * 0.7f) + i * 1.7f));
-        rect(eqx + i * 6.5f, by + 128 - bh, 3.4f, bh, i % 2 ? colA(C_CORAL, 0.85f) : colA(C_CYAN, 0.85f));
-    }
-    text("LARI. LOMPAT. TEMPEL. ULANGI.", bx + 24, by + 138, 11, colA(C_WHITE, 0.72f), 0, F_SMALL, 2.2f);
-    text("Z-CORP CAMPUS TRIALS - SEASON 03 / SOLAR CAMPUS", bx + 24, by + 158, 10, C_DIM2, 0, F_SMALL, 1.3f);
+    textKin("LARI. LOMPAT. TEMPEL. ULANGI.", bx + 24, by + 138, 11, colA(C_WHITE, 0.72f), 0, F_SMALL, 2.2f, 2, t, 0.0f, 0.0f, 0.55f);
+    circleF(bx + 28, by + 164, 3.0f, colA(C_GREEN, 0.55f + 0.45f * sinf(t * 2.4f)));
+    text("GOSGILA CAMPUS TRIALS - SEASON 03 / SOLAR CAMPUS", bx + 38, by + 158, 10, C_DIM2, 0, F_SMALL, 1.3f);
 
-    // ---- menu list (decode subs + glitch jitter on the selected item)
+    // ---- menu list (slash accent + L-brackets on selection)
     const char* items[4] = { "MULAI LARI", "TRIAL", "PENGATURAN", "CARA MAIN" };
     const char* subs[4] = { "MASUK KE TRIAL TERAKHIR", "8 TRIAL TERSEDIA", "GRAFIS / AUDIO / KONTROL", "MEKANIK & KONTROL" };
-    char subBuf[64];
     for (int i = 0; i < 4; i++) {
         float y = 286 + i * 62;
         bool sel = (A.menuSel == i);
-        float hov = hoverV(40, y - 8, 400, 52);
-        float jit = (sel && gl > 0.02f) ? sinf(t * 90.0f) * 2.5f * gl : 0.0f;
+        if (sel && sSelPrev != i) { sSelPrev = i; sSelT = t; }
+        float selT = t - sSelT;
+        bool hov = hoverV(40, y - 8, 400, 52);
         float lw = textW(items[i], 40, F_DISP, 1.6f);
-        decodeInto(subBuf, 64, subs[i], decProg, i + 7, t);
         if (sel) {
             float pulse = 0.5f + 0.5f * sinf(t * 3.0f);
-            slashRect(40 + 10 + jit, y - 7, 372, 50, 26, C_CORAL);
-            slashRect(40 + 10 - 12 + jit, y - 7, 8, 50, 3, colA(C_WHITE, 0.65f + 0.25f * pulse));
-            brackets(34 + jit, y - 13, 384, 62, 10, colA(C_WHITE, 0.50f));
-            text(TextFormat("%02d", i + 1), 62 + 6 + jit, y + 15, 12, colA(C_INK, 0.75f), 0, F_MONO, 1.0f);
-            text(items[i], 100 + 6 + jit, y + 0, 40, C_INK, 0, F_DISP, 1.6f);
-            text(subBuf, 100 + 6 + lw + 14 + jit, y + 17, 9, colA(C_INK, 0.72f), 0, F_SMALL, 0.9f);
+            slashRect(50, y - 7, 372, 50, 26, C_CORAL);
+            slashRect(38, y - 7, 8, 50, 3, colA(C_WHITE, 0.65f + 0.25f * pulse));
+            corner(30, y - 15, 1, 1, 11, colA(C_CORAL, 0.9f));
+            corner(432, y - 15, -1, 1, 11, colA(C_CORAL, 0.9f));
+            corner(30, y + 51, 1, -1, 11, colA(C_CORAL, 0.9f));
+            corner(432, y + 51, -1, -1, 11, colA(C_CORAL, 0.9f));
+            text(">", 16, y + 11, 15, colA(C_CORAL, 0.7f + 0.3f * pulse), 0, F_MONO, 0.0f);
+            text(TextFormat("%02d", i + 1), 68, y + 15, 12, colA(C_INK, 0.75f), 0, F_MONO, 1.0f);
+            textKin(items[i], 106, y + 0, 40, C_INK, 0, F_DISP, 1.6f, 3, selT, 0.014f, 0.22f, 0.40f);
+            text(subs[i], 106 + lw + 14, y + 17, 9, colA(C_INK, 0.72f), 0, F_SMALL, 0.9f);
         } else {
+            if (hov) slashRect(44, y - 4, 380, 44, 18, colA(C_WHITE, 0.05f));
             text(TextFormat("%02d", i + 1), 62, y + 15, 12, colA(C_CYAN, 0.85f), 0, F_MONO, 1.0f);
             text(items[i], 100, y + 0, 40, hov ? C_WHITE : colA(C_WHITE, 0.78f), 0, F_DISP, 1.6f);
-            text(subBuf, 100 + lw + 16, y + 17, 9, C_DIM2, 0, F_SMALL, 0.9f);
+            text(subs[i], 100 + lw + 16, y + 17, 9, hov ? colA(C_WHITE, 0.70f) : C_DIM2, 0, F_SMALL, 0.9f);
+            line(46, y + 8, 46, y + 36, 1.5f, colA(C_CYAN, hov ? 0.70f : 0.25f));
         }
         if (clickV(40, y - 8, 400, 52)) {
             if (A.menuSel == i) { /* confirm below */ } else { A.menuSel = i; audio::play(audio::S_UI_MOVE, 0.7f); }
             if (A.menuSel == i) goto confirmed;
-        }
-    }
-    // glitch slice bars over the list area (signal corruption, controlled)
-    if (gl > 0.05f) {
-        for (int i = 0; i < 3; i++) {
-            int hh = ((int)(t * 37.0f) + i * 61) % 240; if (hh < 0) hh += 240;
-            float sy = 280 + (float)hh;
-            float sw = 120.0f + (float)((hh * 37) % 260);
-            rect(40 + (float)((hh * 53) % 90), sy, sw, 2.0f, i == 1 ? colA(C_CYAN, 0.30f * gl) : colA(C_WHITE, 0.16f * gl));
         }
     }
     if (upPressed()) { A.menuSel = (A.menuSel + 3) % 4; audio::play(audio::S_UI_MOVE, 0.7f); }
@@ -523,24 +662,31 @@ confirmed:
     else A.fadeTarget = SCR_HOWTO;
 done:
 
-    // ---- featured trial card (right side): L-bracket reticle + telemetry
+    // ---- featured trial card (right side): L-brackets + sweep + difficulty pips
     {
         int li = A.menuPreview;
+        if (li != sPrevLi) { sPrevLi = li; sSweepStart = t; }
         float cw = 360, ch = 268;
         float cx = W - cw - 48, cy = 236;
         Color ac = hexc(THEME_ACC[li]);
-        panel(cx, cy, cw, ch, 14, Color{ 10, 20, 33, 205 }, colA(C_WHITE, 0.14f));
-        brackets(cx - 7, cy - 7, cw + 14, ch + 14, 13, colA(ac, 0.85f));
+        panel(cx, cy, cw, ch, 6, Color{ 10, 20, 33, 210 }, colA(C_WHITE, 0.14f));
+        corner(cx - 6, cy - 6, 1, 1, 16, colA(ac, 0.9f));
+        corner(cx + cw + 6, cy - 6, -1, 1, 16, colA(ac, 0.9f));
+        corner(cx - 6, cy + ch + 6, 1, -1, 16, colA(ac, 0.9f));
+        corner(cx + cw + 6, cy + ch + 6, -1, -1, 16, colA(ac, 0.9f));
+        // accent sweep when the featured trial changes
+        float sp = clampf((t - sSweepStart) / 0.45f, 0, 1);
+        if (sp < 1.0f) {
+            clipOn(cx + 3, cx + cw - 3);
+            rect(cx + 6 + sp * (cw - 14), cy + 5, 2.5f, ch - 10, colA(ac, 0.75f * (1.0f - sp)));
+            clipOff();
+        }
         // accent strip top
         rect(cx + 20, cy + 20, 42, 4, ac);
         text("TRIAL PILIHAN", cx + 72, cy + 14, 10, ac, 0, F_SMALL, 1.4f);
-        text(TextFormat("0X%02d", li + 1), cx + cw - 18, cy + 22, 112, colA(C_WHITE, 0.16f), 2, F_DISP);
-        char nameBuf[32];
-        decodeInto(nameBuf, 32, LVL_NAMES[li], decProg, li * 13 + 3, t);
-        text(nameBuf, cx + 20, cy + 60, 50, C_WHITE, 0, F_DISP, 1.4f);
-        char sub2[64];
-        decodeInto(sub2, 64, LVL_SUBS[li], decProg, li * 29 + 11, t);
-        text(sub2, cx + 22, cy + 114, 10, C_DIM, 0, F_SMALL, 1.3f);
+        text(TextFormat("%02d", li + 1), cx + cw - 18, cy + 22, 112, colA(C_WHITE, 0.16f), 2, F_DISP);
+        text(LVL_NAMES[li], cx + 20, cy + 60, 50, C_WHITE, 0, F_DISP, 1.4f);
+        text(LVL_SUBS[li], cx + 22, cy + 114, 10, C_DIM, 0, F_SMALL, 1.3f);
         // stats
         rect(cx + 20, cy + 142, cw - 40, 1, colA(C_WHITE, 0.10f));
         text("PAR", cx + 22, cy + 154, 9, C_DIM2, 0, F_SMALL, 1.2f);
@@ -551,30 +697,24 @@ done:
         else text("--:--", cx + 132, cy + 166, 24, C_DIM2, 0, F_MONO, 0.6f);
         text("ORB", cx + 246, cy + 154, 9, C_DIM2, 0, F_SMALL, 1.2f);
         text(TextFormat("%d/%d", A.res[li].orbs, levelOrbTotal(li)), cx + 246, cy + 166, 24, C_WHITE, 0, F_MONO, 0.6f);
-        // telemetry row (CP2077-style mono data)
-        rect(cx + 20, cy + 198, cw - 40, 1, colA(C_WHITE, 0.07f));
-        bool blink = sinf(t * 5.0f) > -0.2f;
-        circleF(cx + 26, cy + 211, 3.0f, blink ? C_GREEN : colA(C_GREEN, 0.25f));
-        text("UPLINK OK", cx + 34, cy + 206, 9, colA(C_GREEN, 0.9f), 0, F_MONO, 0.8f);
-        text("GRID 34.05N/118.24W", cx + 116, cy + 206, 9, C_DIM2, 0, F_MONO, 0.5f);
-        text("SEED 4242", cx + cw - 90, cy + 206, 9, C_DIM2, 0, F_MONO, 0.5f);
+        // difficulty pips
+        text("TINGKAT", cx + 22, cy + 202, 9, C_DIM2, 0, F_SMALL, 1.2f);
+        for (int k = 0; k < 8; k++) diamond(cx + 96 + k * 16, cy + 207, 4.0f, k <= li ? ac : colA(C_WHITE, 0.22f), k <= li);
         // pager
         text("<", cx + 26, cy + ch - 36, 20, colA(C_WHITE, 0.65f), 0, F_MONO);
         text(">", cx + cw - 40, cy + ch - 36, 20, colA(C_WHITE, 0.65f), 0, F_MONO);
         text(TextFormat("%d / 8", li + 1), cx + cw * 0.5f, cy + ch - 34, 10, C_DIM, 1, F_SMALL, 1.0f);
         if (clickV(cx + 12, cy + ch - 48, 44, 40)) { A.menuPreview = (A.menuPreview + 7) % 8; audio::play(audio::S_UI_MOVE, 0.6f); }
         if (clickV(cx + cw - 56, cy + ch - 48, 44, 40)) { A.menuPreview = (A.menuPreview + 1) % 8; audio::play(audio::S_UI_MOVE, 0.6f); }
-        // CTA pill under the card + blinking cursor
+        // CTA pill under the card
         rrect(cx, cy + ch + 16, cw, 40, 8, colA(C_INK, 0.80f));
         rrectL(cx, cy + ch + 16, cw, 40, 8, 1.0f, colA(C_WHITE, 0.18f));
-        float ctaW = textW("ENTER / TAP  >  MULAI", 11, F_SMALL, 1.4f);
-        text("ENTER / TAP  >  MULAI", cx + cw * 0.5f - 8, cy + ch + 29, 11, colA(C_WHITE, 0.9f), 1, F_SMALL, 1.4f);
-        if (sinf(t * 6.0f) > 0.0f) rect(cx + cw * 0.5f + ctaW * 0.5f + 2, cy + ch + 27, 6, 13, colA(C_CYAN, 0.9f));
+        text("ENTER / TAP  >  MULAI", cx + cw * 0.5f, cy + ch + 29, 11, colA(C_WHITE, 0.9f), 1, F_SMALL, 1.4f);
     }
 
     // ---- right vertical label
     {
-        const char* v = "SOLAR CAMPUS  /  SEASON 03  /  Z-CORP";
+        const char* v = "SOLAR CAMPUS  /  SEASON 03  /  GOSGILA";
         text(v, W - 48, H - 70, 9, colA(C_WHITE, 0.32f), 2, F_SMALL, 2.0f);
         rect(W - 42, H - 84, 1, 18, colA(C_WHITE, 0.22f));
     }
@@ -588,7 +728,7 @@ void drawLevels(AppState& A) {
     float W = VW(), H = VH();
     rect(0, 0, W, H, Color{ 6, 11, 20, 236 });
     drawScanlines();
-    screenHeader(A, "ARSIP TRIAL // Z-CORP", "PILIH TRIAL", "8 TRIAL / SEMUA DIBUKA");
+    screenHeader(A, "ARSIP TRIAL // GOSGILA", "PILIH TRIAL", "8 TRIAL / SEMUA DIBUKA");
     float cw = 272, ch = 196, gap = 16;
     float x0 = 48, y0 = 196;
     for (int i = 0; i < 8; i++) {
@@ -724,7 +864,7 @@ void drawHowTo(AppState& A) {
     float W = VW(), H = VH();
     rect(0, 0, W, H, Color{ 6, 11, 20, 236 });
     drawScanlines();
-    screenHeader(A, "MANUAL // RUNNER", "CARA MAIN", "MEKANIK PARKOUR Z-CORP");
+    screenHeader(A, "MANUAL // RUNNER", "CARA MAIN", "MEKANIK PARKOUR GOSGILA");
     struct Card { const char* key; const char* title; const char* desc; int icon; uint32_t acc; };
     Card cards[8] = {
         { "WASD / JOYSTICK", "BERLARI", "Kamera mengikuti arah lari. Kecepatan naik saat lurus.", 0, 0x2AD8F5 },
@@ -809,15 +949,34 @@ void drawLoading(AppState& A) {
         float x = -200 + i * 300 + fmodf(A.time * 40.0f, 300.0f);
         slashRect(x, 0, 90, H, 60, colA(C_WHITE, 0.018f));
     }
+    drawScanlines();
+    // L-bracket frame (diagnostic terminal)
+    corner(28, 24, 1, 1, 26, colA(C_WHITE, 0.30f));
+    corner(W - 28, 24, -1, 1, 26, colA(C_WHITE, 0.30f));
+    corner(28, H - 24, 1, -1, 26, colA(C_WHITE, 0.30f));
+    corner(W - 28, H - 24, -1, -1, 26, colA(C_WHITE, 0.30f));
     int li = A.curLevel;
     Color ac = hexc(THEME_ACC[li]);
-    text(TextFormat("TRIAL %02d", li + 1), 64, 240, 12, ac, 0, F_SMALL, 1.6f);
-    text(LVL_NAMES[li], 60, 258, 132, C_WHITE, 0, F_DISP, 2.0f);
-    text(LVL_SUBS[li], 66, 392, 12, C_DIM, 0, F_SMALL, 1.4f);
-    float f = clampf(A.t / 0.55f, 0.0f, 1.0f);
-    bar(64, 476, 420, 5, f, ac);
-    text(f < 0.99f ? "MENYIAPKAN CAMPUS..." : "SIAP", 64, 494, 10, C_DIM2, 0, F_SMALL, 1.4f);
-    text("Z-CORP // CAMPUS OS", W - 56, H - 60, 10, C_DIM2, 2, F_SMALL, 1.0f);
+    text(TextFormat("TRIAL %02d // GOSGILA", li + 1), 64, 210, 12, ac, 0, F_SMALL, 1.6f);
+    textKin(LVL_NAMES[li], 60, 228, 132, C_WHITE, 0, F_DISP, 2.0f, 0, A.t, 0.035f, 0.38f, 0.75f);
+    text(LVL_SUBS[li], 66, 362, 12, C_DIM, 0, F_SMALL, 1.4f);
+    char tb[16]; fmtTime(LVL_PAR[li], tb);
+    text(TextFormat("PAR %s  //  ORB %d", tb, levelOrbTotal(li)), W - 56, 212, 10, C_DIM, 2, F_SMALL, 1.0f);
+    // deterministic diagnostic status lines
+    const char* st[4] = { "MEMUAT GEOMETRI CAMPUS", "MENYIAPKAN SHADER & POST-FX", "KALIBRASI FISIKA PARKOUR", "SINKRONIASI WAKTU & ORB" };
+    for (int i = 0; i < 4; i++) {
+        float lt = 0.05f + i * 0.13f;
+        if (A.t < lt) break;
+        bool done = (A.t >= lt + 0.13f) || (A.t > 0.60f);
+        textKin(done ? TextFormat("%s ... OK", st[i]) : TextFormat("%s ...", st[i]), 64, 404 + i * 20, 10,
+             done ? colA(C_WHITE, 0.75f) : C_DIM2, 0, F_MONO, 0.6f, 1, A.t - lt, 0.012f, 0.06f, 0.4f);
+    }
+    float f = clampf(A.t / 0.55f, 0, 1);
+    bar(64, 496, 420, 5, f, ac);
+    char pct[16]; snprintf(pct, 16, "%03d%%", (int)(f * 100));
+    text(pct, 496, 490, 12, ac, 0, F_MONO, 0.6f);
+    text(f < 0.99f ? "MENYIAPKAN CAMPUS..." : "SIAP", 64, 514, 10, C_DIM2, 0, F_SMALL, 1.4f);
+    text("GOSGILA // CAMPUS OS", W - 56, H - 60, 10, C_DIM2, 2, F_SMALL, 1.0f);
     drawFade(A);
 }
 

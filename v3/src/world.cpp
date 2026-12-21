@@ -418,36 +418,75 @@ void World::stairs(Vector3 base, Vector3 dir, float width, float rise, float run
 
 void World::plant(Vector3 pos, float scale, Rng& rng) {
     Col pot = { 235, 240, 245, 255 };
-    box(M_CERAMIC, Vector3{ pos.x, pos.y + 0.28f * scale, pos.z }, Vector3{ 0.9f * scale, 0.56f * scale, 0.9f * scale }, pot, false, 0.05f);
-    box(M_CARPET, Vector3{ pos.x, pos.y + 0.56f * scale, pos.z }, Vector3{ 0.8f * scale, 0.06f * scale, 0.8f * scale }, Col{ 92, 68, 48, 255 }, false, 0.0f);
-    int blobs = 3 + rng.i(0, 2);
+    // saucer + tapered pot + rim + soil
+    box(M_CERAMIC, Vector3{ pos.x, pos.y + 0.05f * scale, pos.z }, Vector3{ 1.0f * scale, 0.10f * scale, 1.0f * scale }, Col{ 208, 216, 224, 255 }, false, 0.03f);
+    box(M_CERAMIC, Vector3{ pos.x, pos.y + 0.30f * scale, pos.z }, Vector3{ 0.86f * scale, 0.50f * scale, 0.86f * scale }, pot, false, 0.05f);
+    box(M_CERAMIC, Vector3{ pos.x, pos.y + 0.56f * scale, pos.z }, Vector3{ 0.94f * scale, 0.08f * scale, 0.94f * scale }, pot, false, 0.02f);
+    box(M_CARPET, Vector3{ pos.x, pos.y + 0.585f * scale, pos.z }, Vector3{ 0.78f * scale, 0.05f * scale, 0.78f * scale }, Col{ 74, 54, 38, 255 }, false, 0.0f);
+    int blobs = 4 + rng.i(0, 2);
     for (int i = 0; i < blobs; i++) {
-        Vector3 c = { pos.x + rng.r(-0.35f, 0.35f) * scale, pos.y + (0.85f + rng.r(0.0f, 0.55f)) * scale, pos.z + rng.r(-0.35f, 0.35f) * scale };
-        float r = rng.r(0.30f, 0.52f) * scale;
-        Col g = { (uint8_t)rng.i(74, 120), (uint8_t)rng.i(150, 196), (uint8_t)rng.i(58, 92), 255 };
-        sphere(M_FOLIAGE, c, r, g, 6, 4, VF_WIND, 0.85f);
-        (void)c;
+        Vector3 c = { pos.x + rng.r(-0.32f, 0.32f) * scale, pos.y + (0.80f + rng.r(0.0f, 0.55f)) * scale, pos.z + rng.r(-0.32f, 0.32f) * scale };
+        float r = rng.r(0.26f, 0.46f) * scale;
+        Col g = { (uint8_t)rng.i(70, 116), (uint8_t)rng.i(146, 192), (uint8_t)rng.i(54, 88), 255 };
+        sphere(M_FOLIAGE, c, r, g, 7, 4, VF_WIND, 0.85f);
+    }
+    // dark under-tufts for depth
+    for (int i = 0; i < 2; i++) {
+        float a = rng.r(0, 6.283f);
+        Vector3 c = { pos.x + cosf(a) * 0.24f * scale, pos.y + (0.78f + rng.r(0.0f, 0.2f)) * scale, pos.z + sinf(a) * 0.24f * scale };
+        sphere(M_FOLIAGE, c, rng.r(0.14f, 0.20f) * scale, Col{ (uint8_t)rng.i(44, 64), (uint8_t)rng.i(100, 128), (uint8_t)rng.i(40, 60), 255 }, 6, 3, VF_WIND, 0.8f);
     }
     // tall leaf blades
-    for (int i = 0; i < 3; i++) {
-        float a = rng.r(0, 6.28f);
-        Vector3 c = { pos.x + cosf(a) * 0.3f * scale, pos.y + 1.05f * scale, pos.z + sinf(a) * 0.3f * scale };
-        sphere(M_FOLIAGE, c, 0.2f * scale, Col{ 96, 175, 70, 255 }, 5, 3, VF_WIND, 1.9f);
+    for (int i = 0; i < 4; i++) {
+        float a = rng.r(0, 6.283f);
+        Vector3 c = { pos.x + cosf(a) * 0.30f * scale, pos.y + 1.02f * scale, pos.z + sinf(a) * 0.30f * scale };
+        sphere(M_FOLIAGE, c, 0.18f * scale, Col{ 96, 175, 70, 255 }, 5, 3, VF_WIND, 1.9f);
+    }
+    // blossoms
+    if (rng.f() < 0.7f) {
+        Col bl = rng.f() < 0.5f ? Col{ 246, 192, 206, 255 } : Col{ 250, 236, 172, 255 };
+        for (int i = 0; i < 4; i++) {
+            float a = rng.r(0, 6.283f);
+            Vector3 c = { pos.x + cosf(a) * 0.26f * scale, pos.y + (1.0f + rng.r(0.0f, 0.4f)) * scale, pos.z + sinf(a) * 0.26f * scale };
+            sphere(M_FOLIAGE, c, 0.07f * scale, bl, 5, 3, VF_WIND, 1.0f);
+        }
     }
 }
 
 void World::tree(Vector3 pos, float height, Rng& rng) {
-    cyl(M_CARPET, pos, 0.16f * height * 0.4f, height * 0.62f, 1, Col{ 122, 92, 62, 255 }, 7, false, 0.11f * height * 0.4f);
-    int n = 5;
-    for (int i = 0; i < n; i++) {
-        Vector3 c = { pos.x + rng.r(-0.55f, 0.55f) * height * 0.32f, pos.y + height * (0.62f + 0.09f * i), pos.z + rng.r(-0.55f, 0.55f) * height * 0.32f };
-        float r = height * rng.r(0.20f, 0.32f);
-        Col g = { (uint8_t)rng.i(64, 110), (uint8_t)rng.i(142, 190), (uint8_t)rng.i(52, 86), 255 };
-        sphere(M_FOLIAGE, c, r, g, 7, 4, VF_WIND, 0.78f);
+    // root flare + 3 tapered trunk segments with a slight lean
+    float lx = rng.r(-0.05f, 0.05f) * height, lz = rng.r(-0.05f, 0.05f) * height;
+    cyl(M_CARPET, pos, 0.075f * height, height * 0.12f, 1, Col{ 92, 66, 42, 255 }, 8, false, 0.058f * height);
+    Vector3 p1 = { pos.x, pos.y + height * 0.11f, pos.z };
+    cyl(M_CARPET, p1, 0.058f * height, height * 0.30f, 1, Col{ 108, 80, 52, 255 }, 8, false, 0.048f * height);
+    Vector3 p2 = { pos.x + lx * 0.5f, pos.y + height * 0.40f, pos.z + lz * 0.5f };
+    cyl(M_CARPET, p2, 0.048f * height, height * 0.30f, 1, Col{ 122, 92, 62, 255 }, 8, false, 0.036f * height);
+    // layered canopy: light core + mid satellites + dark under-tufts
+    Vector3 c0 = { pos.x + lx, pos.y + height * 0.74f, pos.z + lz };
+    sphere(M_FOLIAGE, c0, height * rng.r(0.24f, 0.28f), Col{ (uint8_t)rng.i(84, 116), (uint8_t)rng.i(158, 196), (uint8_t)rng.i(62, 90), 255 }, 8, 5, VF_WIND, 0.80f);
+    for (int i = 0; i < 7; i++) {
+        float a = rng.r(0, 6.283f), rad = height * rng.r(0.15f, 0.27f);
+        Vector3 c = { c0.x + cosf(a) * rad, c0.y + rng.r(-0.14f, 0.16f) * height, c0.z + sinf(a) * rad };
+        sphere(M_FOLIAGE, c, height * rng.r(0.12f, 0.18f), Col{ (uint8_t)rng.i(60, 96), (uint8_t)rng.i(136, 178), (uint8_t)rng.i(48, 76), 255 }, 7, 4, VF_WIND, 0.78f);
+    }
+    for (int i = 0; i < 3; i++) {
+        float a = rng.r(0, 6.283f);
+        Vector3 c = { c0.x + cosf(a) * height * 0.18f, c0.y - height * rng.r(0.10f, 0.16f), c0.z + sinf(a) * height * 0.18f };
+        sphere(M_FOLIAGE, c, height * rng.r(0.08f, 0.12f), Col{ (uint8_t)rng.i(42, 62), (uint8_t)rng.i(98, 126), (uint8_t)rng.i(38, 58), 255 }, 6, 3, VF_WIND, 0.75f);
+    }
+    // blossoms on most trees
+    if (rng.f() < 0.65f) {
+        Col bl = rng.f() < 0.5f ? Col{ 246, 192, 206, 255 } : Col{ 250, 236, 172, 255 };
+        for (int i = 0; i < 4; i++) {
+            float a = rng.r(0, 6.283f);
+            Vector3 c = { c0.x + cosf(a) * height * rng.r(0.18f, 0.28f), c0.y + rng.r(-0.04f, 0.16f) * height, c0.z + sinf(a) * height * rng.r(0.18f, 0.28f) };
+            sphere(M_FOLIAGE, c, height * 0.032f, bl, 5, 3, VF_WIND, 1.0f);
+        }
     }
 }
 
 void World::lamp(Vector3 pos, float height, Col col) {
+    boxRaw(M_GRAPHITE, Vector3{ pos.x, pos.y + 0.035f, pos.z }, Vector3{ 0.26f, 0.07f, 0.26f }, Col{ 30, 36, 44, 255 });
     cyl(M_GRAPHITE, pos, 0.055f, height, 1, Col{ 34, 40, 48, 255 }, 6);
     boxRaw(M_GRAPHITE, Vector3{ pos.x, pos.y + height + 0.04f, pos.z }, Vector3{ 0.5f, 0.08f, 0.22f }, Col{ 34, 40, 48, 255 });
     boxRaw(M_GLOW, Vector3{ pos.x, pos.y + height - 0.02f, pos.z }, Vector3{ 0.4f, 0.05f, 0.16f }, col);

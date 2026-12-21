@@ -49,7 +49,7 @@ void main(){
     float ao = mix(0.45, 1.0, vAO);
     int mat = int(vMat + 0.5);
 
-    if (mat == 0) { // ceramic panels — THE Z-CORP look: crisp 1.6m white panels, bevel seams, per-panel tint
+    if (mat == 0) { // ceramic panels — THE GOSGILA look: crisp 1.6m white panels, bevel seams, per-panel tint
         vec2 g = puv / 1.6;
         vec2 cell = floor(g);
         vec2 f = fract(g);

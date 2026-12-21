@@ -100,7 +100,7 @@ static void deck(World& w, float cx, float topY, float cz, float sx, float sz, C
     slab(w, cx, topY, cz, sx, sz, top, thick);
     w.box(M_GRAPHITE, Vector3{ cx, topY - thick - 0.12f, cz }, Vector3{ sx * 0.94f, 0.24f, sz * 0.94f }, skirt, false, 0.04f);
 }
-// glowing lane strip on the floor (tactile) — the Z-CORP wayfinding line
+// glowing lane strip on the floor (tactile) — the GOSGILA wayfinding line
 static void lane(World& w, float x0, float z0, float x1, float z1, float y, Col c = Hex(0xFFC93C), float wd = 1.1f) {
     float dx = x1 - x0, dz = z1 - z0, len = sqrtf(dx * dx + dz * dz);
     if (len < 0.01f) return;
@@ -145,7 +145,7 @@ static void runWallX(World& w, float z, float y0, float x0, float x1, float h, f
 static void finishGate(World& w, float x, float y, float z, float yaw, uint32_t accent) {
     Vector3 r = { cosf(yaw), 0, -sinf(yaw) };
     float yd = yaw * RAD2DEG;
-    // bob-authored Z-CORP arch + beacons + camera drone (assets/models/*.pzmesh)
+    // bob-authored GOSGILA arch + beacons + camera drone (assets/models/*.pzmesh)
     bool ok = w.meshFile("assets/models/arch.pzmesh", Vector3{ x, y, z }, yd, 0.78f);
     if (ok) {
         w.meshFile("assets/models/beacon.pzmesh", Vector3{ x + r.x * 3.45f, y, z + r.z * 3.45f }, 30.0f, 1.0f);
@@ -184,7 +184,7 @@ static void billboard(World& w, float x, float y, float z, float yaw, float wd, 
 // ============================================================ LEVELS
 // ---- 1. ORIENTASI (atrium / tutorial)
 static void level1(World& w) {
-    w.begin("ORIENTASI", "Z-CORP CAMPUS // TRIAL 01", 0, 0, 34.0f);
+    w.begin("ORIENTASI", "GOSGILA CAMPUS // TRIAL 01", 0, 0, 34.0f);
     Rng rng(101);
     Col cyan = accentCol(U_CYAN), coral = accentCol(U_CORAL);
     // start deck
@@ -221,10 +221,10 @@ static void level1(World& w) {
     lane(w, 0, 60.0f, 0, 66.0f, 5.35f);
     w.addOrb(Vector3{ 3.2f, 6.1f, 63.0f });
     finishGate(w, 0, 5.35f, 70.0f, 0.0f, U_CORAL);
-    w.holoSign(Vector3{ 0, 9.6f, 69.4f }, 3.14159f, 5.2f, 1.3f, "FINISH", "Z-CORP TRIAL 01", U_CORAL);
+    w.holoSign(Vector3{ 0, 9.6f, 69.4f }, 3.14159f, 5.2f, 1.3f, "FINISH", "GOSGILA TRIAL 01", U_CORAL);
     w.setStart(Vector3{ 0, 4.02f, -3.6f }, 0.0f);
     // dressing: monoliths, planters, lamps, signs
-    billboard(w, -8.5f, 6.6f, 6.0f, 1.1f, 4.3f, 1.1f, "Z-CORP", "TRIALS // ORIENTASI", U_CYAN);
+    billboard(w, -8.5f, 6.6f, 6.0f, 1.1f, 4.3f, 1.1f, "GOSGILA", "TRIALS // ORIENTASI", U_CYAN);
     billboard(w, 8.6f, 6.4f, 13.0f, -1.2f, 4.3f, 1.1f, "LOMPAT", "SPASI / A", U_YEL);
     billboard(w, -4.8f, 8.2f, 30.0f, 0.7f, 4.3f, 1.1f, "SLIDE", "C / ▼", U_CORAL);
     billboard(w, 0, 9.2f, 37.2f, 3.14159f, 4.6f, 1.15f, "WALL-RUN", "TEMPEL DINDING", U_CYAN);
@@ -248,7 +248,7 @@ static void level1(World& w) {
 
 // ---- 2. VERTIGO (vertical tower climb)
 static void level2(World& w) {
-    w.begin("VERTIGO", "Z-CORP CAMPUS // TRIAL 02", 1, 1, 58.0f);
+    w.begin("VERTIGO", "GOSGILA CAMPUS // TRIAL 02", 1, 1, 58.0f);
     Rng rng(202);
     Col cyan = accentCol(U_CYAN);
     // start pad on tower roof
@@ -310,7 +310,7 @@ static void level2(World& w) {
     w.holoSign(Vector3{ 11.0f, 48.4f, 113.4f }, 3.14159f, 5.6f, 1.4f, "VERTIGO", "ROOF // 42M", U_CYAN);
     w.setStart(Vector3{ 0, 0.02f, -2.8f }, 0.0f);
     // dressing
-    billboard(w, -6.5f, 2.6f, 14.5f, 0.9f, 4.4f, 1.1f, "Z-CORP", "TOWER A // VERTIGO", U_CYAN);
+    billboard(w, -6.5f, 2.6f, 14.5f, 0.9f, 4.4f, 1.1f, "GOSGILA", "TOWER A // VERTIGO", U_CYAN);
     billboard(w, 3.6f, 9.6f, 21.0f, 0.2f, 4.4f, 1.1f, "NAIK", "JANGAN LIHAT BAWAH", U_YEL);
     billboard(w, -9.0f, 21.6f, 50.2f, 0.0f, 4.4f, 1.1f, "LIFT", "TUNGGU PLATFORM", U_LIME);
     w.tree(Vector3{ -3.2f, 0.0f, -3.0f }, 3.6f, rng);
@@ -324,7 +324,7 @@ static void level2(World& w) {
 
 // ---- 3. SKYBRIDGE (long bridge over the cloud deck)
 static void level3(World& w) {
-    w.begin("SKYBRIDGE", "Z-CORP CAMPUS // TRIAL 03", 2, 2, 52.0f);
+    w.begin("SKYBRIDGE", "GOSGILA CAMPUS // TRIAL 03", 2, 2, 52.0f);
     Rng rng(303);
     Col yellow = accentCol(U_YEL), coral = accentCol(U_CORAL);
     // start deck
@@ -377,7 +377,7 @@ static void level3(World& w) {
         w.box(M_METAL, Vector3{ -2.0f, -3.0f, 8.0f + i * 4.0f }, Vector3{ 0.18f, 5.4f, 0.18f }, C_METAL, false, 0.02f);
         w.box(M_METAL, Vector3{ 2.0f, -3.0f, 8.0f + i * 4.0f }, Vector3{ 0.18f, 5.4f, 0.18f }, C_METAL, false, 0.02f);
     }
-    billboard(w, -6.5f, 3.0f, 2.0f, 0.9f, 4.4f, 1.1f, "SKYBRIDGE", "Z-CORP // 138M", U_YEL);
+    billboard(w, -6.5f, 3.0f, 2.0f, 0.9f, 4.4f, 1.1f, "SKYBRIDGE", "GOSGILA // 138M", U_YEL);
     billboard(w, 5.6f, 3.4f, 20.0f, -0.9f, 4.4f, 1.1f, "BOOST", "JALAN TERUS", U_CYAN);
     billboard(w, -6.4f, 6.4f, 86.0f, 0.8f, 4.4f, 1.1f, "FERRY", "NAIK PLATFORM", U_LIME);
     w.lamp(Vector3{ -3.8f, 0.0f, 3.8f }, 3.2f, yellow); w.lamp(Vector3{ 3.8f, 0.0f, 3.8f }, 3.2f, yellow);
@@ -387,7 +387,7 @@ static void level3(World& w) {
 
 // ---- 4. SOLAR DECK (rooftop garden)
 static void level4(World& w) {
-    w.begin("SOLAR DECK", "Z-CORP CAMPUS // TRIAL 04", 3, 3, 48.0f);
+    w.begin("SOLAR DECK", "GOSGILA CAMPUS // TRIAL 04", 3, 3, 48.0f);
     Rng rng(404);
     Col lime = accentCol(U_LIME), cyan = accentCol(U_CYAN);
     deck(w, 0, 2.0f, 0, 12, 10, C_CER, C_GRAPH, 0.9f);
@@ -444,7 +444,7 @@ static void level4(World& w) {
     finishGate(w, 8.8f, 9.6f, 84.0f, 0.0f, U_LIME);
     w.holoSign(Vector3{ 8.8f, 16.0f, 83.4f }, 3.14159f, 5.6f, 1.4f, "SOLAR DECK", "FINISH // TAMAN ATAP", U_LIME);
     w.setStart(Vector3{ 0, 2.02f, -3.4f }, 0.0f);
-    billboard(w, -7.2f, 4.6f, 3.0f, 1.0f, 4.4f, 1.1f, "SOLAR DECK", "Z-CORP // TAMAN", U_LIME);
+    billboard(w, -7.2f, 4.6f, 3.0f, 1.0f, 4.4f, 1.1f, "SOLAR DECK", "GOSGILA // TAMAN", U_LIME);
     billboard(w, 9.1f, 5.2f, 10.0f, -1.1f, 4.4f, 1.1f, "LOMPATI KOLAM", "BATU PANCANG", U_CYAN);
     billboard(w, 11.6f, 5.6f, 28.0f, -1.0f, 4.4f, 1.1f, "PAVILIUN", "WALL-RUN", U_CYAN);
     w.lamp(Vector3{ -5.2f, 2.0f, 4.0f }, 3.2f, cyan); w.lamp(Vector3{ 5.2f, 2.0f, 5.0f }, 3.2f, cyan);
@@ -454,7 +454,7 @@ static void level4(World& w) {
 
 // ---- 5. GLASSHOUSE (interior botanical atrium, floors)
 static void level5(World& w) {
-    w.begin("GLASSHOUSE", "Z-CORP CAMPUS // TRIAL 05", 4, 4, 56.0f);
+    w.begin("GLASSHOUSE", "GOSGILA CAMPUS // TRIAL 05", 4, 4, 56.0f);
     Rng rng(505);
     Col teal = accentCol(U_CYAN), lime = accentCol(U_LIME);
     // ground floor (huge slab) 30x46
@@ -528,7 +528,7 @@ static void level5(World& w) {
     w.holoSign(Vector3{ 3.0f, 17.4f, 1.0f }, 0.0f, 5.6f, 1.4f, "GLASSHOUSE", "FINISH // ATRIUM", U_CYAN);
     w.setStart(Vector3{ 0, 0.02f, -3.6f }, 0.0f);
     // dressing
-    billboard(w, 0, 7.0f, 2.0f, 0.0f, 5.0f, 1.25f, "GLASSHOUSE", "Z-CORP // ATRIUM BOTANI", U_CYAN);
+    billboard(w, 0, 7.0f, 2.0f, 0.0f, 5.0f, 1.25f, "GLASSHOUSE", "GOSGILA // ATRIUM BOTANI", U_CYAN);
     billboard(w, -9.0f, 5.2f, 14.6f, 1.2f, 4.4f, 1.1f, "TANGGA", "KE LANTAI 2", U_LIME);
     billboard(w, -7.4f, 5.4f, 21.4f, 0.2f, 4.4f, 1.1f, "DINDING KACA", "WALL-RUN", U_CYAN);
     billboard(w, 10.2f, 9.0f, 44.0f, -1.1f, 4.4f, 1.1f, "SLIDE", "C / ▼", U_YEL);
@@ -540,7 +540,7 @@ static void level5(World& w) {
 
 // ---- 6. OVERPASS (transit deck, movers + lasers)
 static void level6(World& w) {
-    w.begin("OVERPASS", "Z-CORP CAMPUS // TRIAL 06", 5, 5, 56.0f);
+    w.begin("OVERPASS", "GOSGILA CAMPUS // TRIAL 06", 5, 5, 56.0f);
     Rng rng(606);
     Col orange = accentCol(U_ORANGE), coral = accentCol(U_CORAL);
     deck(w, 0, 0.0f, 0, 11, 10, C_CER, C_GRAPH, 0.9f);
@@ -593,7 +593,7 @@ static void level6(World& w) {
     w.holoSign(Vector3{ 11.0f, 14.4f, 4.2f }, 0.0f, 5.6f, 1.4f, "OVERPASS", "FINISH // TERMINAL", U_ORANGE);
     w.setStart(Vector3{ 0, 0.02f, -3.2f }, 0.0f);
     // dressing: gantry, signs, lamps, skyline
-    billboard(w, -7.0f, 4.6f, 6.0f, 1.0f, 4.4f, 1.1f, "OVERPASS", "Z-CORP // TRANSIT", U_ORANGE);
+    billboard(w, -7.0f, 4.6f, 6.0f, 1.0f, 4.4f, 1.1f, "OVERPASS", "GOSGILA // TRANSIT", U_ORANGE);
     billboard(w, 4.4f, 3.4f, 15.0f, 3.14159f, 4.4f, 1.1f, "LASER", "LEWATI SAAT REDUP", U_CORAL);
     billboard(w, 10.2f, 11.6f, 31.0f, 0.0f, 4.4f, 1.1f, "KARGO", "PLATFORM BERGERAK", U_YEL);
     for (int i = 0; i < 4; i++) {
@@ -607,7 +607,7 @@ static void level6(World& w) {
 
 // ---- 7. HELIX (spiral climb around a central spire)
 static void level7(World& w) {
-    w.begin("HELIX", "Z-CORP CAMPUS // TRIAL 07", 6, 6, 54.0f);
+    w.begin("HELIX", "GOSGILA CAMPUS // TRIAL 07", 6, 6, 54.0f);
     Rng rng(707);
     Col violet = accentCol(U_VIOLET), cyan = accentCol(U_CYAN);
     // central spire 6x6 from y=-5..~52 at origin
@@ -661,7 +661,7 @@ static void level7(World& w) {
     // floating decorative rings around spire
     w.torus(M_GLOW, Vector3{ 0, 8.0f, 0 }, 12.5f, 0.16f, 1, violet, 28, 6, VF_PULSE);
     w.torus(M_GLOW, Vector3{ 0, 18.0f, 0 }, 13.5f, 0.16f, 1, violet, 28, 6, VF_PULSE);
-    billboard(w, 0, 5.4f, 12.2f, 3.14159f, 4.6f, 1.1f, "HELIX", "Z-CORP // SPIRE", U_VIOLET);
+    billboard(w, 0, 5.4f, 12.2f, 3.14159f, 4.6f, 1.1f, "HELIX", "GOSGILA // SPIRE", U_VIOLET);
     billboard(w, 9.5f, 6.8f, -9.2f, 2.2f, 4.4f, 1.1f, "WALL-RUN", "PUTAR TERUS", U_CYAN);
     for (int i = 0; i < 6; i++) { float a = i * 60.0f * DEG2RAD; w.lamp(Vector3{ cosf(a) * 11.0f, 0.0f, sinf(a) * 11.0f }, 3.0f, violet); }
     city(w, Vector3{ 0, 0, 0 }, 240.0f, 56, -80.0f, 507, Hex(0xC9C6EE), Hex(0x8E8CC8), 70, 190);
@@ -669,7 +669,7 @@ static void level7(World& w) {
 
 // ---- 8. ZERO (final gauntlet)
 static void level8(World& w) {
-    w.begin("ZERO", "Z-CORP CAMPUS // TRIAL 08", 7, 7, 74.0f);
+    w.begin("ZERO", "GOSGILA CAMPUS // TRIAL 08", 7, 7, 74.0f);
     Rng rng(808);
     Col pink = accentCol(U_PINK), cyan = accentCol(U_CYAN);
     deck(w, 0, 0.0f, 0, 10, 9, C_CER, C_GRAPH, 0.8f);
@@ -716,7 +716,7 @@ static void level8(World& w) {
     w.holoSign(Vector3{ 4.6f, 22.6f, 108.6f }, 3.14159f, 6.0f, 1.5f, "ZERO", "FINISH // TRIAL TERAKHIR", U_PINK);
     w.setStart(Vector3{ 0, 0.02f, -3.0f }, 0.0f);
     // dressing
-    billboard(w, -6.6f, 4.4f, 3.0f, 1.0f, 4.6f, 1.1f, "ZERO", "Z-CORP // FINAL", U_PINK);
+    billboard(w, -6.6f, 4.4f, 3.0f, 1.0f, 4.6f, 1.1f, "ZERO", "GOSGILA // FINAL", U_PINK);
     billboard(w, 3.6f, 3.4f, 12.0f, 3.14159f, 4.4f, 1.1f, "BOOST", "JANGAN BERHENTI", U_CYAN);
     billboard(w, -5.4f, 7.0f, 48.0f, 0.4f, 4.4f, 1.1f, "FERRY", "DUA PLATFORM", U_YEL);
     billboard(w, 10.4f, 15.2f, 80.0f, -1.2f, 4.4f, 1.1f, "LIFT", "NAIK KE ATAS", U_LIME);
@@ -802,7 +802,7 @@ void buildMenuWorld(World& w) {
     w.lamp(Vector3{ -11.6f, 0.0f, 0.0f }, 4.6f, cyan);
     w.lamp(Vector3{ 11.6f, 0.0f, 0.0f }, 4.6f, cyan);
     // billboards
-    w.holoSign(Vector3{ 0, 4.4f, 10.2f }, 3.14159f, 8.4f, 2.1f, "Z-CORP", "SOLAR CAMPUS // TRIALS", U_CYAN, 0);
+    w.holoSign(Vector3{ 0, 4.4f, 10.2f }, 3.14159f, 8.4f, 2.1f, "GOSGILA", "SOLAR CAMPUS // TRIALS", U_CYAN, 0);
     w.holoSign(Vector3{ -8.8f, 6.2f, -6.4f }, 0.7f, 6.0f, 1.5f, "RUNNER", "ID // 0007", U_YEL, 0);
     w.holoSign(Vector3{ 9.2f, 8.4f, -8.6f }, -0.8f, 6.0f, 1.5f, "SEASON 03", "SOLAR CAMPUS", U_CORAL, 0);
     // floating light blades in bg (adds depth & motion with pulse)

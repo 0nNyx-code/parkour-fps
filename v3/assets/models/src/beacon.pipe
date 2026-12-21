@@ -1,74 +1,49 @@
-# PARKOUR//ZERO v3 — Z-CORP beacon obelisk v2 (3.6 m): stepped white-ceramic base with
-# bolts + vents + engraved Z-CORP plate, graphite shaft with corner rails + conduits +
-# access panel, 3 neon rings with steel collars, 4 neon fins with end caps, domed cap
-# with greebles, caged lamp under glass dome, floating holo halo. ~4k tris.
-# RULE: rot=/scale= must precede move (or live in the shape ctor with at=) — never after.
+# PARKOUR//ZERO v3 — Z-CORP beacon obelisk (3.4 m) — DETAIL UPGRADE
+# Checkpoint marker: octagonal base, tapered shaft, neon fins, steel cap, coral lamp.
 smooth(38)
 
-# ============================================================ BASE (stepped, white ceramic)
-base = cyl(0.44, 0.20, z0=0, segs=24) | bevel(top_rim, 0.045, segs=3)
-  | add(cyl(0.33, 0.14, z0=0.20, segs=24) | bevel(top_rim, 0.035, segs=3))
-  | mat("ceramic", color=(0.90, 0.92, 0.95), roughness=0.32)
-_bolt = cyl(0.018, 0.032, z0=0.20, segs=8)
-base_bolts = _bolt | radial(10, r=0.385) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
-_vent = box(0.014, 0.075, 0.055) | move(0.335, 0, 0.27)
-base_vents = _vent | radial(6, r=0) | mat("graphite", color=(0.07, 0.09, 0.12), roughness=0.5)
-plate = box(0.30, 0.024, 0.095) | bevel(vertical, 0.010, segs=2) | move(0, -0.442, 0.105) | mat("gold", color=(0.95, 0.72, 0.28))
-plate_txt = text3d("Z-CORP", size=0.044, depth=0.010) | rot(90, 0, 0) | move(0, -0.457, 0.105) | mat("rubber", color=(0.06, 0.07, 0.10))
+# ---- base: octagonal podium + inset band + neon ring + bolts
+base = polygon(8, 0.48, 0.22, z0=0) | bevel(top_rim, 0.045, segs=3)
+  | add(cyl(0.34, 0.10, z0=0.22, segs=16) | bevel(top_rim, 0.025, segs=2))
+  | mat("ceramic", color=(0.12, 0.15, 0.20), roughness=0.4)
+base_band = polygon(8, 0.44, 0.05, z0=0.225) | mat("graphite", color=(0.07, 0.09, 0.12), roughness=0.45)
+base_neon = torus(0.40, 0.022, at=(0, 0, 0.24), segs=8, rings=5) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
+base_bolts = cyl(0.020, 0.026, segs=6, at=[(0.36 * cos(i * pi / 4 + pi / 8), 0.36 * sin(i * pi / 4 + pi / 8), 0.27) for i in range(8)]) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
 
-# ============================================================ SHAFT (graphite) + structure
-shaft = cyl(0.20, 2.19, z0=0.34, segs=20) | bevel(top_rim, 0.03, segs=2) | mat("graphite", color=(0.10, 0.13, 0.17), roughness=0.35)
-_rail = box(0.045, 0.045, 2.05) | move(0, 0, 1.40)
-rails = _rail | add(_rail, at=[(0.145, 0.145, 0), (-0.145, 0.145, 0), (0.145, -0.145, 0), (-0.145, -0.145, 0)]) | mat("graphite", color=(0.16, 0.19, 0.24), roughness=0.4)
-_conduit = cyl(0.020, 2.00, at=(0, 0.187, 1.40), segs=8)
-conduits = _conduit | add(_conduit, at=[(0.12, 0, 0), (-0.12, 0, 0)]) | mat("brushed_steel", color=(0.78, 0.83, 0.90))
-_clamp = box(0.30, 0.03, 0.03) | move(0, 0.187, 0.75)
-clamps = _clamp | add(_clamp, at=[(0, 0, 0.65), (0, 0, 1.30)]) | mat("graphite", color=(0.07, 0.09, 0.12), roughness=0.5)
-panel = box(0.15, 0.028, 0.55) | bevel(vertical, 0.012, segs=2) | move(0, -0.196, 1.02) | mat("graphite", color=(0.16, 0.19, 0.24), roughness=0.4)
-handle = sphere(0.018, at=(0, -0.215, 1.22), segs=8, rings=5) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+# ---- shaft: stacked tapered segments with collars (graphite)
+shaft = cyl(0.20, 0.85, z0=0.30, segs=14) | bevel(top_rim, 0.02, segs=2)
+  | add(cyl(0.17, 0.85, z0=1.13, segs=14))
+  | add(cyl(0.145, 0.62, z0=1.96, segs=14))
+  | mat("graphite", color=(0.10, 0.13, 0.17), roughness=0.35)
+collar1 = cyl(0.215, 0.07, z0=1.10, segs=16) | bevel(top_rim, 0.015, segs=2) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+collar2 = cyl(0.185, 0.07, z0=1.93, segs=16) | bevel(top_rim, 0.015, segs=2) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+rings = torus(0.215, 0.028, at=(0, 0, 0.62), segs=18, rings=5) | add(torus(0.19, 0.028, at=(0, 0, 1.50), segs=18, rings=5)) | add(torus(0.165, 0.026, at=(0, 0, 2.28), segs=18, rings=5)) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
 
-# ============================================================ NEON RINGS + COLLARS
-_neonring = torus(0.225, 0.028, at=(0, 0, 0.62), segs=20, rings=5)
-rings = _neonring | add(torus(0.225, 0.028, at=(0, 0, 1.45), segs=20, rings=5)) | add(torus(0.225, 0.028, at=(0, 0, 2.28), segs=20, rings=5)) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
-_collar = torus(0.207, 0.017, at=(0, 0, 0.545), segs=18, rings=4)
-collars = _collar | add(torus(0.207, 0.017, at=(0, 0, 1.375), segs=18, rings=4)) | add(torus(0.207, 0.017, at=(0, 0, 2.205), segs=18, rings=4)) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+# ---- four angled neon blade fins + graphite spine rails between them
+fin_a = box(0.028, 0.12, 1.30) | bevel(vertical, 0.008, segs=2) | rot(0, 0, 12) | move(0.225, 0, 1.35) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
+fin_b = box(0.028, 0.12, 1.30) | bevel(vertical, 0.008, segs=2) | rot(0, 0, -12) | move(-0.225, 0, 1.35) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
+fin_c = box(0.12, 0.028, 1.30) | bevel(vertical, 0.008, segs=2) | rot(12, 0, 0) | move(0, 0.225, 1.35) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
+fin_d = box(0.12, 0.028, 1.30) | bevel(vertical, 0.008, segs=2) | rot(-12, 0, 0) | move(0, -0.225, 1.35) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
+rail_a = box(0.022, 0.05, 1.55) | move(0.16, 0.16, 1.35) | mat("graphite", color=(0.07, 0.09, 0.12), roughness=0.4)
+rail_b = box(0.05, 0.022, 1.55) | move(-0.16, 0.16, 1.35) | mat("graphite", color=(0.07, 0.09, 0.12), roughness=0.4)
 
-# ============================================================ 4 NEON FINS + end caps + brackets
-fin_x = box(0.034, 0.11, 1.42) | bevel(vertical, 0.009, segs=2) | move(0.225, 0, 1.42) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
-fin_y = box(0.11, 0.034, 1.42) | bevel(vertical, 0.009, segs=2) | move(0, 0.225, 1.42) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
-# caps sit at the 4 fin tops (z=2.155) and 4 fin bottoms (z=0.685); base cap at +X top,
-# the other 7 are RELATIVE offsets from it (add() offsets are relative to the base part).
-_cap = box(0.055, 0.13, 0.05) | move(0.225, 0, 2.155)
-fincaps = _cap | add(_cap, at=[(-0.45, 0, 0), (-0.225, 0.225, 0), (-0.225, -0.225, 0), (0, 0, -1.47), (-0.45, 0, -1.47), (-0.225, 0.225, -1.47), (-0.225, -0.225, -1.47)]) | mat("graphite", color=(0.16, 0.19, 0.24), roughness=0.4)
-_brk = box(0.06, 0.06, 0.05) | move(0.215, 0, 0.74)
-brackets = _brk | add(_brk, at=[(-0.43, 0, 0), (-0.215, 0.215, 0), (-0.215, -0.215, 0), (0, 0, 1.36), (-0.43, 0, 1.36), (-0.215, 0.215, 1.36), (-0.215, -0.215, 1.36)]) | mat("brushed_steel", color=(0.78, 0.83, 0.90))
+# ---- status light strips on the shaft (small neon pips at 3 heights)
+pip1 = box(0.030, 0.016, 0.055) | move(0, -0.205, 0.85) | mat("neon", color=(0.98, 0.30, 0.22), emission=5)
+pip2 = box(0.030, 0.016, 0.055) | move(0, -0.175, 1.60) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
+pip3 = box(0.030, 0.016, 0.055) | move(0, -0.150, 2.15) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
 
-# ============================================================ CAP (dome + greebles + gold trim)
-cap = cyl(0.34, 0.13, z0=2.52, segs=20) | bevel(top_rim, 0.04, segs=3)
-  | add(sphere(0.28, segs=16, rings=8) | scale(1, 1, 0.62) | move(0, 0, 2.70))
+# ---- cap: steel dome + orbit ring + antenna + coral lamp
+cap = cyl(0.30, 0.13, z0=2.56, segs=18) | bevel(top_rim, 0.035, segs=3)
+  | add(sphere(0.24, at=(0, 0, 2.72), segs=14, rings=8) | scale(1, 1, 0.62))
   | mat("brushed_steel", color=(0.85, 0.89, 0.94))
-cap_trim = torus(0.345, 0.013, at=(0, 0, 2.575), segs=20, rings=4) | mat("gold", color=(0.95, 0.72, 0.28))
-_cg = box(0.05, 0.07, 0.05) | move(0.27, 0, 2.575)
-cap_greebles = _cg | radial(4, r=0) | mat("graphite", color=(0.10, 0.13, 0.17), roughness=0.4)
-
-# ============================================================ ANTENNA + CAGED LAMP
-antenna = cyl(0.028, 0.30, z0=2.83, segs=8) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
-crossbar = box(0.15, 0.014, 0.014) | move(0, 0, 3.06) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
-lamp_house = cyl(0.075, 0.09, z0=3.13, segs=12) | mat("graphite", color=(0.10, 0.13, 0.17), roughness=0.4)
-filament = sphere(0.050, at=(0, 0, 3.225), segs=12, rings=7) | mat("neon", color=(0.98, 0.30, 0.22), emission=9)
-dome = sphere(0.082, at=(0, 0, 3.225), segs=14, rings=8) | mat("glass", color=(0.75, 0.80, 0.88))
-_cage = cyl(0.006, 0.17, at=(0.095, 0, 3.215), segs=6)
-cage = _cage | radial(4, r=0) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
-cage_r1 = torus(0.095, 0.006, at=(0, 0, 3.16), segs=14, rings=4) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
-cage_r2 = torus(0.095, 0.006, at=(0, 0, 3.27), segs=14, rings=4) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
-finial = cyl(0.010, 0.13, z0=3.31, segs=6) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
-finial_tip = sphere(0.016, at=(0, 0, 3.45), segs=8, rings=5) | mat("neon", color=(0.98, 0.30, 0.22), emission=8)
-# floating holo halo above the beacon
-halo = torus(0.15, 0.012, at=(0, 0, 3.62), segs=18, rings=4) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
+cap_neon = torus(0.26, 0.016, at=(0, 0, 2.60), segs=16, rings=5) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
+antenna = cyl(0.030, 0.42, z0=2.85, segs=8) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+ant_ring = torus(0.075, 0.012, at=(0, 0, 3.05), segs=12, rings=4) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
+lamp = sphere(0.095, at=(0, 0, 3.30), segs=12, rings=7) | mat("neon", color=(0.98, 0.30, 0.22), emission=9)
+lamp_cage = torus(0.115, 0.012, segs=12, rings=4) | rot(90, 0, 0) | move(0, 0, 3.30) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
 
 light("sun", dir=(0.5, -0.6, 0.75), power=900, color=(1.0, 0.97, 0.92))
-light("area", at=(-2.0, -2.6, 2.2), look=(0, 0, 1.6), size=1.6, power=80, color=(0.85, 0.93, 1.0))
 ground(color=(0.30, 0.40, 0.52), roughness=0.5)
 world(color=(0.42, 0.66, 0.9))
-camera((2.6, -3.8, 2.4), (0, 0, 1.8), fov=36)
-render(size=(380, 640), spp=18)
+camera((3.0, -4.4, 2.6), (0, 0, 1.72), fov=36)
+render(size=(380, 620), spp=18)

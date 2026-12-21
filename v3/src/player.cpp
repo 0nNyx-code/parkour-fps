@@ -137,7 +137,7 @@ void player::buildViewModel(const Player& p, std::vector<Vert>& verts, std::vect
     float bobY = sinf(p.bobPhase * 2.0f) * 0.022f * p.bobAmt;
     float pump = sinf(p.bobPhase) * 0.035f * p.bobAmt;
     float breath = sinf(t * 1.6f) * 0.006f;
-    float airLift = p.onGround ? 0.0f : (clampf(-p.vel.y * 0.01f, -0.05f, 0.05f) + 0.015f);
+    float airLift = p.onGround ? 0.0f : (clampf(-p.vel.y * 0.01f, -0.03f, 0.03f) + 0.015f);
     float slide = (p.state == PState::Slide) ? 1.0f : 0.0f;
     float wall = (p.state == PState::WallRun) ? 1.0f : 0.0f;
     float mantle = (p.state == PState::Mantle) ? 1.0f : 0.0f;
@@ -150,9 +150,9 @@ void player::buildViewModel(const Player& p, std::vector<Vert>& verts, std::vect
         auto pose = [&](float side) {
             Vector3 hp;
             float roll, yawd, pitch;
-            if (side > 0) { hp = { 0.290f + bobX * 1.5f, -0.238f + bobY * 1.8f + breath * 1.2f + airLift, -0.50f + pump * 1.7f }; roll = 18.0f; yawd = -10.0f; pitch = 4.0f; }
-            else { hp = { -0.305f + bobX * 1.5f, -0.272f + bobY * 1.8f - breath * 1.2f + airLift, -0.47f - pump * 1.5f }; roll = -18.0f; yawd = 10.0f; pitch = 4.0f; }
-            hp = Vector3Add(hp, Vector3Scale(Vector3{ 0.025f * side, -0.10f, 0.11f }, sw));
+            if (side > 0) { hp = { 0.290f + bobX * 1.5f, -0.180f + bobY * 0.9f + breath * 1.2f + airLift, -0.50f + pump * 1.7f }; roll = 18.0f; yawd = -10.0f; pitch = 4.0f; }
+            else { hp = { -0.305f + bobX * 1.5f, -0.210f + bobY * 0.9f - breath * 1.2f + airLift, -0.47f - pump * 1.5f }; roll = -18.0f; yawd = 10.0f; pitch = 4.0f; }
+            hp = Vector3Add(hp, Vector3Scale(Vector3{ 0.025f * side, -0.055f, 0.11f }, sw));
             roll += 22.0f * sw * side; yawd -= 10.0f * sw * side;
             if (ww > 0.01f) {
                 bool onSide = (side * p.wallSide) > 0.0f;
@@ -244,11 +244,11 @@ void player::update(Player& p, World& w, const InputState& in, float dt) {
     }
     if (p.finished) return;
 
-    p.yaw = wrapPi(p.yaw + in.lookX);
+    p.yaw = wrapPi(p.yaw - in.lookX);
     p.pitch = clampf(p.pitch + in.lookY, -1.45f, 1.45f);
 
     Vector3 fwd = { sinf(p.yaw), 0, cosf(p.yaw) };
-    Vector3 right = { cosf(p.yaw), 0, -sinf(p.yaw) };
+    Vector3 right = { -cosf(p.yaw), 0, sinf(p.yaw) };
     float wx = right.x * in.moveX + fwd.x * in.moveZ;
     float wz = right.z * in.moveX + fwd.z * in.moveZ;
     float wl = sqrtf(wx * wx + wz * wz);
@@ -466,7 +466,7 @@ void player::update(Player& p, World& w, const InputState& in, float dt) {
             if (outw > 0.0f) { p.vel.x -= p.wallN.x * outw; p.vel.z -= p.wallN.z * outw; }
             p.vel.y = pzmax(p.vel.y * 0.35f, -1.0f);
             // which side is the wall on?
-            Vector3 rgt = { cosf(p.yaw), 0, -sinf(p.yaw) };
+            Vector3 rgt = { -cosf(p.yaw), 0, sinf(p.yaw) };
             float sideDot = p.wallN.x * rgt.x + p.wallN.z * rgt.z;
             p.wallSide = sideDot > 0 ? 1.0f : -1.0f;
             p.evPush(PEv::WallRunStart);
@@ -592,7 +592,7 @@ void player::computeView(Player& p, ViewInfo& v, float dt, float time, bool menu
     float bobX = cosf(p.bobPhase) * 0.020f * p.bobAmt;
     p.landKick = dampf(p.landKick, 0.0f, 8.5f, dt);
 
-    Vector3 right = { cosf(p.yaw), 0, -sinf(p.yaw) };
+    Vector3 right = { -cosf(p.yaw), 0, sinf(p.yaw) };
     float strafe = (p.vel.x * right.x + p.vel.z * right.z) / RUN_SPEED;
     float targetRoll = -strafe * 0.045f;
     if (p.state == PState::WallRun) targetRoll += p.wallSide * 0.24f;

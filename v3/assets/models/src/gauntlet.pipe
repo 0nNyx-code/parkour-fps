@@ -1,98 +1,62 @@
-# PARKOUR//ZERO v3 — first-person runner gauntlet v2 (right arm, palm-down, arm -Y).
-# Segmented curling fingers (3 phalanges + rubber joints + tips), knuckle guards + studs,
-# layered back-of-hand plate with core/bolts/LEDs, wrist holo-screen + buttons,
-# forearm vents/straps/rails, rubber + neon cables, sleeve folds, elbow ring w/ inner neon.
-# Elbow end y=+0.53, fist at y=-0.15, ~0.21 m wide. Same envelope as v1 for the game pivot.
-# RULE: rot=/scale= must precede move (or live in the shape ctor with at=) — never after.
+# PARKOUR//ZERO v3 — first-person runner gauntlet (right arm) — DETAIL UPGRADE
+# Palm-down, arm pointing -Y = forward. Elbow end y=+0.52, fist y=-0.12. ~0.20 m wide.
+# Close to the FPS camera: segmented finger plates, vents, trim, cable, holo emitter.
 smooth(40)
 
-# ---- finger chain math (curl toward palm = -Z) ------------------------------------
-def fdir(a) = (0, -cos(radians(a)), -sin(radians(a)))
-def fseg(kx, ky, kz, a, L, w) = box(w, L, w*1.15) | rot(a, 0, 0) | move(kx, ky + fdir(a)[1]*L*0.5, kz + fdir(a)[2]*L*0.5)
-def fk1y(L1) = -0.105 - cos(radians(32))*L1
-def fk1z(L1) = 0.018 - sin(radians(32))*L1
-def fk2y(L1, L2) = fk1y(L1) - cos(radians(78))*L2
-def fk2z(L1, L2) = fk1z(L1) - sin(radians(78))*L2
-def fingerF(xk, s) = fseg(xk, -0.105, 0.018, 32, 0.046*s, 0.026) + fseg(xk, fk1y(0.046*s), fk1z(0.046*s), 78, 0.038*s, 0.0247) + fseg(xk, fk2y(0.046*s, 0.038*s), fk2z(0.046*s, 0.038*s), 118, 0.030*s, 0.0234)
-def fingerJ(xk, s) = sphere(0.0145, at=(xk, fk1y(0.046*s), fk1z(0.046*s)), segs=8, rings=5) + sphere(0.0135, at=(xk, fk2y(0.046*s, 0.038*s), fk2z(0.046*s, 0.038*s)), segs=8, rings=5)
-def ftip(xk, s) = sphere(0.0125, segs=8, rings=5) | scale(1, 1.25, 1) | move(xk, fk2y(0.046*s, 0.038*s) + cos(radians(62))*0.030*s, fk2z(0.046*s, 0.038*s) - sin(radians(62))*0.030*s)
-fingers_ceramic = fingerF(-0.042, 0.95) + fingerF(-0.014, 1.0) + fingerF(0.014, 0.97) + fingerF(0.042, 0.82)
-  | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
-fingers_joints = fingerJ(-0.042, 0.95) + fingerJ(-0.014, 1.0) + fingerJ(0.014, 0.97) + fingerJ(0.042, 0.82)
-  | mat("rubber", color=(0.06, 0.08, 0.11))
-fingers_tips = ftip(-0.042, 0.95) + ftip(-0.014, 1.0) + ftip(0.014, 0.97) + ftip(0.042, 0.82)
-  | mat("rubber", color=(0.06, 0.08, 0.11))
-
-# ---- knuckle guards + studs --------------------------------------------------------
-_kg = [box(0.028, 0.036, 0.028) | bevel(vertical, 0.008, segs=2) | move(xk, -0.098, 0.046) for xk in (-0.042, -0.014, 0.014, 0.042)]
-knuckle_guards = _kg | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.28)
-_ks = [sphere(0.0065, at=(xk, -0.098, 0.063), segs=6, rings=4) for xk in (-0.042, -0.014, 0.014, 0.042)]
-knuckle_studs = _ks | mat("brushed_steel", color=(0.85, 0.89, 0.94))
-
-# ---- palm mass + grip pads ---------------------------------------------------------
-palm = box(0.100, 0.078, 0.056) | bevel(vertical, 0.018, segs=3) | move(0, -0.100, -0.026) | mat("rubber", color=(0.06, 0.08, 0.11))
-_gp = [box(0.020, 0.020, 0.010) | move(gx, gy, -0.057) for gx in (-0.032, 0.0, 0.032) for gy in (-0.078, -0.028)]
-grip_pads = _gp | mat("rubber", color=(0.10, 0.13, 0.18))
-
-# ---- hand + wrist ------------------------------------------------------------------
-hand = box(0.118, 0.150, 0.105) | bevel(vertical, 0.030, segs=4) | move(0, -0.035, 0.0) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
-wrist = box(0.092, 0.068, 0.084) | bevel(vertical, 0.020, segs=3) | move(0, 0.052, 0.004) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
-
-# ---- back-of-hand plate: base + top + bolts + core + LEDs --------------------------
-bp_base = box(0.106, 0.118, 0.020) | bevel(vertical, 0.010, segs=2) | move(0, -0.005, 0.058) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
-bp_top = box(0.076, 0.082, 0.018) | bevel(vertical, 0.008, segs=2) | move(0, -0.005, 0.075) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.25)
-_hb = [cyl(0.005, 0.008, at=(0.044*cos(radians(a)), -0.005 + 0.044*sin(radians(a)), 0.071), axis=z, segs=6) for a in [i*60 for i in range(6)]]
-bp_bolts = _hb | mat("brushed_steel", color=(0.85, 0.89, 0.94))
-core = sphere(0.020, at=(0, -0.005, 0.084), segs=12, rings=6) | mat("neon", color=(0.10, 0.80, 0.95), emission=8)
-core_ring = torus(0.029, 0.006, at=(0, -0.005, 0.080), segs=14, rings=4) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
-led_c = sphere(0.006, at=(-0.030, 0.032, 0.086), segs=6, rings=4) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
-led_r = sphere(0.006, at=(0.030, 0.032, 0.086), segs=6, rings=4) | mat("neon", color=(0.98, 0.30, 0.22), emission=6)
-
-# ---- thumb (inner side = -X): 2 segments + joint + tip -----------------------------
-thumb1 = box(0.030, 0.054, 0.033) | rot(14, -34, 0) | bevel(vertical, 0.008, segs=2) | move(-0.074, -0.060, -0.016) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
-thumb2 = box(0.027, 0.044, 0.029) | rot(36, -18, 0) | bevel(vertical, 0.007, segs=2) | move(-0.088, -0.100, -0.030) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
-thumb_j = sphere(0.0155, at=(-0.082, -0.080, -0.024), segs=8, rings=5) | mat("rubber", color=(0.06, 0.08, 0.11))
-thumb_tip = sphere(0.0155, segs=8, rings=5) | scale(1, 1.2, 1) | move(-0.091, -0.121, -0.038) | mat("rubber", color=(0.06, 0.08, 0.11))
-
-# ---- sleeve (dark cloth) + folds + elbow ring --------------------------------------
+# ---- forearm sleeve (dark cloth) + fabric panel lines + elbow pad
 sleeve = tube(spline([(0, 0.52, 0.0), (0, 0.40, 0.0), (0, 0.24, 0.005), (0, 0.10, 0.0)], 6), [0.082, 0.088, 0.078, 0.062], segs=14) | mat("rubber", color=(0.07, 0.09, 0.13))
-fold1 = torus(0.0855, 0.009, rot=(90, 0, 0), at=(0, 0.44, 0.0), segs=14, rings=4) | mat("rubber", color=(0.05, 0.065, 0.095))
-fold2 = torus(0.0885, 0.009, rot=(90, 0, 0), at=(0, 0.36, 0.002), segs=14, rings=4) | mat("rubber", color=(0.05, 0.065, 0.095))
-fold3 = torus(0.0805, 0.009, rot=(90, 0, 0), at=(0, 0.28, 0.004), segs=14, rings=4) | mat("rubber", color=(0.05, 0.065, 0.095))
-elbow_ring = torus(0.080, 0.017, rot=(90, 0, 0), at=(0, 0.515, 0.0), segs=16, rings=5) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
-elbow_neon = torus(0.060, 0.007, rot=(90, 0, 0), at=(0, 0.522, 0.0), segs=14, rings=4) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
-elbow_cap = cyl(0.056, 0.014, at=(0, 0.527, 0.0), segs=12) | mat("rubber", color=(0.05, 0.065, 0.095))
+sleeve_line = box(0.012, 0.34, 0.012) | move(0.055, 0.30, 0.062) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.4)
+elbow_pad = box(0.085, 0.09, 0.05) | bevel(vertical, 0.02, segs=3) | move(0, 0.485, 0.062) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
 
-# ---- forearm armour + rails + vents + straps ---------------------------------------
+# ---- forearm armour plate (white ceramic) + vents + steel trim + neon strip
 armor = box(0.125, 0.24, 0.045) | bevel(vertical, 0.022, segs=4) | move(0, 0.23, 0.066) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.25)
+vent1 = box(0.075, 0.014, 0.012) | move(0, 0.175, 0.090) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
+vent2 = box(0.075, 0.014, 0.012) | move(0, 0.205, 0.090) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
+vent3 = box(0.075, 0.014, 0.012) | move(0, 0.235, 0.090) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
+trim = box(0.135, 0.020, 0.050) | bevel(vertical, 0.008, segs=2) | move(0, 0.115, 0.066) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+armor_neon = box(0.020, 0.16, 0.012) | move(0.048, 0.24, 0.090) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
 armor2 = box(0.105, 0.11, 0.035) | bevel(vertical, 0.018, segs=3) | move(0, 0.37, 0.068) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
-rail_l = box(0.018, 0.23, 0.052) | bevel(vertical, 0.006, segs=2) | move(-0.070, 0.23, 0.058) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
-rail_r = box(0.018, 0.23, 0.052) | bevel(vertical, 0.006, segs=2) | move(0.070, 0.23, 0.058) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
-_vl = [box(0.080, 0.015, 0.014) | move(0, 0.155 + i*0.042, 0.092) for i in range(4)]
-armor_vents = _vl | mat("graphite", color=(0.06, 0.08, 0.11), roughness=0.5)
-strap1 = torus(0.083, 0.009, rot=(90, 0, 0), at=(0, 0.135, 0.002), segs=14, rings=4) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.4)
-strap2 = torus(0.091, 0.009, rot=(90, 0, 0), at=(0, 0.395, 0.002), segs=14, rings=4) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.4)
-buckle1 = box(0.028, 0.024, 0.026) | bevel(vertical, 0.006, segs=2) | move(0, 0.135, 0.086) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
-buckle2 = box(0.028, 0.024, 0.026) | bevel(vertical, 0.006, segs=2) | move(0, 0.395, 0.094) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
 
-# ---- cables: rubber + neon sheath, forearm -> hand core ----------------------------
-cable_rubber = tube(spline([(0.040, 0.135, 0.062), (0.050, 0.060, 0.084), (0.030, -0.004, 0.080)], 6), [0.0065, 0.0065, 0.0065], segs=7) | mat("rubber", color=(0.06, 0.08, 0.11))
-cable_neon = tube(spline([(-0.040, 0.135, 0.062), (-0.050, 0.060, 0.084), (-0.030, -0.004, 0.080)], 6), [0.0065, 0.0065, 0.0065], segs=7) | mat("neon", color=(0.10, 0.80, 0.95), emission=2)
+# ---- neon cuff rings + steel ring + holo emitter box
+cuff = torus(0.072, 0.020, segs=20, rings=6) | rot(90, 0, 0) | move(0, 0.105, 0.0) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
+cuff2 = torus(0.080, 0.012, segs=20, rings=5) | rot(90, 0, 0) | move(0, 0.31, 0.0) | mat("neon", color=(0.10, 0.80, 0.95), emission=3)
+cuff_steel = torus(0.076, 0.010, segs=20, rings=5) | rot(90, 0, 0) | move(0, 0.125, 0.0) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+holo = box(0.030, 0.045, 0.022) | bevel(vertical, 0.006, segs=2) | move(-0.070, 0.105, 0.030) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
+holo_lens = box(0.018, 0.030, 0.008) | move(-0.086, 0.105, 0.030) | mat("neon", color=(0.10, 0.80, 0.95), emission=7)
 
-# ---- neon cuffs + notches + wrist holo screen + buttons ----------------------------
-cuff = torus(0.072, 0.020, rot=(90, 0, 0), at=(0, 0.105, 0.0), segs=20, rings=6) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
-cuff2 = torus(0.080, 0.012, rot=(90, 0, 0), at=(0, 0.31, 0.0), segs=20, rings=5) | mat("neon", color=(0.10, 0.80, 0.95), emission=3)
-notch = box(0.018, 0.032, 0.018) | move(0.078, 0.105, 0.0)
-cuff_notches = notch | radial(4, r=0, axis=y) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.4)
-screen_bezel = box(0.058, 0.048, 0.014) | rot(-38, 0, 0) | bevel(vertical, 0.005, segs=2) | move(0, 0.100, 0.088) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
-screen = box(0.048, 0.038, 0.007) | rot(-38, 0, 0) | move(0, 0.104, 0.096) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
-btn1 = cyl(0.0065, 0.009, at=(-0.022, 0.068, 0.080), segs=8) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
-btn2 = cyl(0.0065, 0.009, at=(0.0, 0.066, 0.081), segs=8) | mat("neon", color=(0.98, 0.30, 0.22), emission=4)
-btn3 = cyl(0.0065, 0.009, at=(0.022, 0.068, 0.080), segs=8) | mat("gold", color=(0.95, 0.72, 0.28))
+# ---- wrist cable (sleeve -> hand)
+cable = tube(spline([(0.055, 0.13, 0.045), (0.075, 0.06, 0.055), (0.060, -0.01, 0.050)], 5), [0.010, 0.009, 0.008], segs=8) | mat("rubber", color=(0.05, 0.06, 0.09))
+
+# ---- glove / fist (light steel) with segmented finger plates
+hand = box(0.118, 0.150, 0.105) | bevel(vertical, 0.030, segs=4) | move(0, -0.035, 0.0) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
+f1 = box(0.027, 0.105, 0.092) | bevel(vertical, 0.010, segs=3) | move(-0.043, -0.155, -0.004) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
+f2 = box(0.027, 0.112, 0.096) | bevel(vertical, 0.010, segs=3) | move(-0.014, -0.160, -0.004) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
+f3 = box(0.027, 0.108, 0.094) | bevel(vertical, 0.010, segs=3) | move(0.015, -0.158, -0.004) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
+f4 = box(0.026, 0.092, 0.086) | bevel(vertical, 0.010, segs=3) | move(0.043, -0.150, -0.004) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
+# finger segment plates (knuckle + mid joints, dark)
+fp1 = box(0.024, 0.020, 0.014) | add(box(0.024, 0.020, 0.014), at=[(-0.014, 0, 0)]) | add(box(0.024, 0.020, 0.014), at=[(0.029, 0, 0)]) | add(box(0.024, 0.020, 0.014), at=[(0.057, 0.006, 0)]) | move(-0.043, -0.135, 0.048) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
+fp2 = box(0.024, 0.018, 0.013) | add(box(0.024, 0.018, 0.013), at=[(-0.014, 0, 0)]) | add(box(0.024, 0.018, 0.013), at=[(0.029, 0, 0)]) | add(box(0.024, 0.018, 0.013), at=[(0.057, 0.004, 0)]) | move(-0.043, -0.185, 0.046) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
+# curled finger tips (under the fist)
+curl = box(0.112, 0.060, 0.070) | bevel(vertical, 0.020, segs=3) | move(0, -0.135, -0.072) | mat("rubber", color=(0.06, 0.08, 0.11))
+# thumb (inner side = -X) + tip guard
+thumb = tube(spline([(-0.062, -0.020, -0.010), (-0.088, -0.070, -0.022), (-0.090, -0.118, -0.034)], 6), [0.032, 0.030, 0.026], segs=10) | mat("ceramic", color=(0.80, 0.86, 0.93), roughness=0.30)
+thumb_tip = sphere(0.027, at=(-0.090, -0.128, -0.036), segs=12, rings=6) | mat("rubber", color=(0.06, 0.08, 0.11))
+thumb_guard = box(0.020, 0.030, 0.020) | bevel(vertical, 0.006, segs=2) | move(-0.088, -0.118, -0.012) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
+
+# ---- knuckle guard (steel strip + 4 rivets) across the back of the hand
+kguard = box(0.122, 0.055, 0.030) | bevel(vertical, 0.012, segs=3) | move(0, -0.102, 0.058) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+rivets = sphere(0.008, segs=8, rings=5, at=[(-0.045 + i * 0.030, -0.102, 0.074) for i in range(4)]) | mat("graphite", color=(0.11, 0.14, 0.19))
+
+# ---- back-of-hand plate with cyan core + 2 aux dots
+plate = box(0.090, 0.070, 0.026) | bevel(vertical, 0.016, segs=3) | move(0, 0.00, 0.060) | mat("graphite", color=(0.11, 0.14, 0.19), roughness=0.35)
+core = sphere(0.022, at=(0, 0.035, 0.072), segs=12, rings=6) | mat("neon", color=(0.10, 0.80, 0.95), emission=7)
+core_ring = torus(0.030, 0.007, segs=12, rings=4) | rot(90, 0, 0) | move(0, 0.035, 0.070) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+dot_l = sphere(0.009, at=(-0.030, 0.005, 0.072), segs=8, rings=5) | mat("neon", color=(0.98, 0.30, 0.22), emission=6)
+dot_r = sphere(0.009, at=(0.030, 0.005, 0.072), segs=8, rings=5) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
 
 light("sun", dir=(0.4, -0.5, 0.8), power=900, color=(1.0, 0.97, 0.92))
 light("area", at=(0.8, -0.9, 1.0), look=(0, 0, 0), size=1.2, power=80, color=(0.85, 0.93, 1.0))
 ground(color=(0.30, 0.40, 0.52), roughness=0.5)
 world(color=(0.42, 0.66, 0.9))
-camera((0.62, -0.92, 0.52), (0, -0.02, 0.0), fov=40)
-render(size=(560, 440), spp=20)
+camera((0.65, -0.95, 0.55), (0, -0.02, 0.0), fov=40)
+render(size=(520, 420), spp=20)

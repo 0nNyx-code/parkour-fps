@@ -1,10 +1,10 @@
-# PARKOUR//ZERO v3 — Z-CORP Campus Trials
+# PARKOUR//ZERO v3 — GOSGILA Campus Trials
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
 
 Parkour FPS 3D yang di-remake **dari nol** dengan **C++20 + raylib (OpenGL ES 3.0)**, satu kode untuk **Web (WebGL2 / PWA)** dan **Android (arm64 APK)**.
 Inspirasi gameplay: *Under The Red Sky* (Dedra Games × Federico) — lari secepat mungkin, wall-run, panjat, lompat di timing yang pas.
-Gaya visual: **shader-Minecraft yang cerah** (langit biru, awan prosedural, panel keramik putih Z-CORP, kaca teal, blok hijau, neon cyan) + motion blur, bloom, god rays, FXAA, ACES, dan dynamic resolution — tetap ringan di HP.
+Gaya visual: **shader-Minecraft yang cerah** (langit biru, awan prosedural, panel keramik putih GOSGILA, kaca teal, blok hijau, neon cyan) + motion blur, bloom, god rays, FXAA, ACES, dan dynamic resolution — tetap ringan di HP.
 
 > Catatan: file `docs/*.md` lama (v2, TypeScript/Three.js) tidak dipakai lagi. Mulai dari v3.
 
@@ -36,7 +36,7 @@ Gaya visual: **shader-Minecraft yang cerah** (langit biru, awan prosedural, pane
 | **Lain-lain** | Partikel GPU (additive, 1500 quad), viewmodel lengan prosedural dengan animasi lari/slide/wall-run/mantle, save/load, cel-shaded tidak dipakai — tetap PBR-ish ringan. |
 
 ### Menu & UI
-- Menu utama **"Z-CORP CAMPUS OS"**: scene 3D hidup (patung di podium, pohon, menara), orbit kamera sinematik, panel kaca, kartu *Trial Pilihan* dengan data par/rekor/orb, ticker berjalan, jam sesi, scanline halus, animasi pemilihan coral.
+- Menu utama **"GOSGILA CAMPUS OS"**: scene 3D hidup (patung di podium, pohon, menara), orbit kamera sinematik, panel kaca, kartu *Trial Pilihan* dengan data par/rekor/orb, ticker berjalan, jam sesi, scanline halus, animasi pemilihan coral.
 - Font: Bebas Neue (display), Space Grotesk (UI), Chakra Petch (mono timer) — semua OFL.
 - **Renderer teks sendiri** (atlas RGBA + quad batch via GL mentah) karena jalur font bawaan raylib rusak di GLES3/WebGL2 — lihat `src/ui.cpp`.
 - Layar: Menu, Pilih Trial (8 kartu), Pengaturan (kualitas, skala, sensitivitas, volume, invert Y, mode sentuh, FPS), Cara Main (8 kartu mekanik), Loading, HUD, Jeda, Hasil.
@@ -149,7 +149,7 @@ Semua prop hero sekarang di-model dengan [bob](https://github.com/bndrwe/bob) (`
 | Model | File | Tri | Dipakai di |
 |---|---|---|---|
 | **THE RUNNER** (patung runner, 1.79 m + plinth) | `runner.pzmesh` | 9.0k | menu utama (podium panggung) |
-| **Z-CORP beacon** (obelisk 3.4 m + neon fins + lampu merah) | `beacon.pzmesh` | 1.7k | pinggir panggung menu, kiri-kanan tiap finish arch |
+| **GOSGILA beacon** (obelisk 3.4 m + neon fins + lampu merah) | `beacon.pzmesh` | 1.7k | pinggir panggung menu, kiri-kanan tiap finish arch |
 | **Z-EYE camera drone** (1.4 m, fan bercahaya) | `drone.pzmesh` | 1.6k | melayang di dekat start tiap trial, di atas finish arch, 4 ekor di menu |
 | **Finish arch** (gapura 5.1 m, half-torus + neon rim + keystone emas) | `arch.pzmesh` | 2.0k | menggantikan gate finish prosedural di 8 trial |
 | **Runner gauntlet** (lengan first-person: sleeve, armor plate, cuff neon, fist) | `gauntlet.pzmesh` | 2.1k | viewmodel tangan pemain (kiri & kanan) |

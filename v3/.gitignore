@@ -8,3 +8,4 @@ android/local.properties
 *.o
 *.so
 __pycache__/
+web-dist/
