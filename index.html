@@ -3,38 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B0C10" />
+    <meta name="theme-color" content="#07090c" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="PARKOUR//ZERO" />
+    <meta name="description" content="PARKOUR//ZERO — parkour first-person 16 level: lompat, double jump, wall-run, slide, boost." />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icon-192.png" />
-    <title>Parkour FPS — lompat, double jump, wall-run</title>
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <title>PARKOUR//ZERO — lompat, wall-run, tak terhentikan</title>
   </head>
   <body>
     <div id="scene"></div>
+    <div id="vignette-ui" aria-hidden="true"></div>
 
+    <!-- ============================= HUD ============================= -->
     <div id="hud">
       <div id="hud-top">
-        <div id="hud-dist" class="hud-dist" hidden>◆ 0 m</div>
-        <div id="hud-level">Level 1</div>
-        <div id="hud-time">0:00.00</div>
-        <div id="hud-row">
-          <div id="hud-cp">◆ Start</div>
-          <div id="hud-gems">○ 0/6</div>
+        <div id="hud-level-wrap">
+          <span class="hud-chip" id="hud-level-index">01</span>
+          <span id="hud-level">Level 1 — Rooftop Run</span>
+        </div>
+        <div id="hud-time-wrap">
+          <span class="hud-label">TIME</span>
+          <span id="hud-time">0:00.00</span>
+        </div>
+        <div id="hud-right">
+          <span id="hud-gems">◆ 0/6</span>
+          <span id="hud-dist" hidden>0 M</span>
         </div>
       </div>
+
       <div id="hud-msg"></div>
-      <div id="crosshair"></div>
+      <div id="crosshair" aria-hidden="true"><i></i></div>
       <div id="hud-state"></div>
+
       <div id="hud-momentum" class="is-idle">
-        <div id="hud-flow" hidden>◆ FLOW ◆</div>
+        <div id="hud-flow" hidden>FLOW</div>
         <div id="hud-speedbar"><div id="hud-speedbar-fill"></div></div>
         <div id="hud-speed">0.0 m/s</div>
       </div>
-      <button id="btn-pause" type="button" aria-label="Jeda"><span class="pause-icon" aria-hidden="true"><i></i><i></i></span></button>
-      <div id="hint-pc" class="hint">WASD lari otomatis · Space lompat ×2 / wall-jump · C turun/slide · R respawn · Esc jeda</div>
-      <div id="hint-touch" class="hint">Joystick kiri lari otomatis · geser kanan buat lihat · LOMPAT 2× = double jump · tempel dinding bercahaya = wall-run</div>
+
+      <div id="hud-cp">◆ START</div>
+
+      <button id="btn-pause" type="button" aria-label="Jeda">
+        <span class="pause-icon" aria-hidden="true"><i></i><i></i></span>
+      </button>
+
+      <div id="hint-pc" class="hint">WASD lari · SPACE ×2 lompat / wall-jump · C slide · R respawn · ESC jeda</div>
+      <div id="hint-touch" class="hint">Joystick kiri = lari · geser kanan = lihat · LOMPAT 2× = double jump</div>
     </div>
 
+    <!-- ============================= TOUCH CONTROLS ============================= -->
     <div id="touch-ui">
       <div id="joy-zone">
         <div id="joy-base"><div id="joy-knob"></div></div>
@@ -45,166 +66,257 @@
       </div>
     </div>
 
-    <!-- Main menu -->
-    <div id="screen-menu" class="screen active">
-      <div class="panel panel-form menu-poster">
-        <div class="menu-top">
-          <div class="form-head"><span>Z-Corp // Formulir Latihan</span><span>01</span></div>
-          <div class="menu-secondary">
-            <button id="btn-levels" class="btn btn-ghost" type="button">Pilih Level</button>
-            <button id="btn-settings-menu" class="btn btn-ghost btn-small" type="button">Pengaturan</button>
-            <button id="btn-help-menu" class="btn btn-ghost btn-small" type="button">Cara Main</button>
-            <button id="btn-mute-menu" class="btn btn-ghost btn-small" type="button">Suara</button>
-          </div>
+    <!-- ============================= LOADING ============================= -->
+    <section id="screen-loading" class="screen active" data-screen="loading">
+      <div class="loading-inner">
+        <div class="load-brand">PARKOUR<span>//</span>ZERO</div>
+        <div class="load-bar"><i id="load-fill"></i></div>
+        <div class="load-row">
+          <span id="load-label">MENYIAPKAN KOTA</span>
+          <span id="load-pct">0%</span>
         </div>
-        <div class="menu-mid">
-          <div class="logo-block" aria-hidden="true">Z</div>
-          <h1 class="logo">PARKOUR <span>FPS</span></h1>
-          <p class="sub" id="menu-sub">Lompat · double jump · wall-run di dinding bercahaya · slide turun · sampai finish. Lari selalu otomatis.</p>
+        <div class="load-tip" id="load-tip">Tip: tahan TURUN saat lari untuk slide.</div>
+      </div>
+    </section>
+
+    <!-- ============================= MAIN MENU ============================= -->
+    <section id="screen-menu" class="screen" data-screen="menu">
+      <div class="menu-shade" aria-hidden="true"></div>
+
+      <header class="m-top">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">P</span>
+          <span class="brand-text">PARKOUR<i>//</i>ZERO</span>
         </div>
-        <div class="menu-bottom">
-          <div class="menu-meta">
-            <p id="menu-progress"></p>
-            <p class="foot-note" id="menu-foot"></p>
-          </div>
-          <button id="btn-play" class="btn-play-card" type="button">
-            <span class="play-main">
-              <span id="play-kicker">LEVEL BERIKUTNYA — 01</span>
-              <span id="play-label">MAIN</span>
-              <span id="play-level-name">Rooftop Run</span>
-              <span id="play-level-meta"></span>
-            </span>
-            <span class="play-arrow" aria-hidden="true">→</span>
+        <div class="m-top-right">
+          <span class="tag">SEASON 01 — ROOFLINE</span>
+          <span class="tag dim">BUILD 2.0</span>
+          <button id="btn-mute-menu" class="icon-btn" type="button" aria-label="Suara">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path id="mute-wave" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
         </div>
-      </div>
-    </div>
+      </header>
 
-    <!-- Level select -->
-    <div id="screen-levels" class="screen">
-      <div class="panel panel-form">
-        <div class="form-head"><span>Z-Corp // Arsip Level</span><span>02</span></div>
-        <h2>Pilih Level</h2>
-        <p class="sub">Pip ◆ terisi dari kecepatan waktumu. Selesaikan level untuk membuka berikutnya.</p>
-        <div id="level-grid"></div>
-        <button id="btn-levels-back" class="btn btn-ghost" type="button">← Kembali</button>
-      </div>
-    </div>
+      <main class="m-hero">
+        <div class="eyebrow"><i></i>RUNNER PROTOCOL · 2097</div>
+        <h1 class="title" aria-label="Parkour Zero">
+          <span class="t-row"><span class="t-word" data-text="PARKOUR">PARKOUR</span></span>
+          <span class="t-row t-row-2"><span class="t-slash">//</span><span class="t-word accent" data-text="ZERO">ZERO</span></span>
+        </h1>
+        <p class="tagline">Gravitasi cuma saran.<span class="tagline-dot">.</span></p>
 
-    <!-- Settings -->
-    <div id="screen-settings" class="screen">
-      <div class="panel panel-form">
-        <div class="form-head"><span>Z-Corp // Formulir Pengaturan</span><span>03</span></div>
-        <h2>Pengaturan</h2>
-        <div class="set-row">
-          <label for="set-sens">Sensitivitas lihat</label>
-          <input id="set-sens" type="range" min="0.4" max="2.2" step="0.05" />
-          <span id="set-sens-val" class="set-val">x1.00</span>
-        </div>
-        <div class="set-row">
-          <label for="set-vol">Volume</label>
-          <input id="set-vol" type="range" min="0" max="100" step="5" />
-          <span id="set-vol-val" class="set-val">90%</span>
-        </div>
-        <label class="set-row set-check">
-          <span>Suara</span>
-          <input id="set-sound" type="checkbox" checked />
-        </label>
-        <label class="set-row set-check">
-          <span>Balik arah Y (invert)</span>
-          <input id="set-invert" type="checkbox" />
-        </label>
-        <div class="set-row">
-          <label for="set-quality">Kualitas grafis</label>
-          <select id="set-quality">
-            <option value="high">Tinggi</option>
-            <option value="low">Rendah (hemat baterai)</option>
-          </select>
-        </div>
-        <div class="set-row set-static">
-          <span class="set-static-val">Lari — OTOMATIS (joystick = lari)</span>
-        </div>
-        <button id="btn-reset" class="btn btn-danger" type="button">Reset semua progres</button>
-        <button id="btn-settings-back" class="btn btn-ghost" type="button">← Kembali</button>
-      </div>
-    </div>
+        <nav class="m-nav" aria-label="Menu utama">
+          <button id="btn-play" class="nav-item nav-primary" type="button">
+            <span class="nav-idx">01</span>
+            <span class="nav-body">
+              <b id="play-label">MULAI LARI</b>
+              <small id="play-meta">LEVEL 01 — ROOFTOP RUN</small>
+            </span>
+            <span class="nav-arrow" aria-hidden="true">→</span>
+          </button>
+          <button id="btn-levels" class="nav-item" type="button">
+            <span class="nav-idx">02</span><b>PILIH LEVEL</b><span class="nav-arrow" aria-hidden="true">→</span>
+          </button>
+          <button id="btn-settings-menu" class="nav-item" type="button">
+            <span class="nav-idx">03</span><b>PENGATURAN</b><span class="nav-arrow" aria-hidden="true">→</span>
+          </button>
+          <button id="btn-help-menu" class="nav-item" type="button">
+            <span class="nav-idx">04</span><b>CARA MAIN</b><span class="nav-arrow" aria-hidden="true">→</span>
+          </button>
+        </nav>
+      </main>
 
-    <!-- Help -->
-    <div id="screen-help" class="screen">
-      <div class="panel panel-form">
-        <div class="form-head"><span>Z-Corp // Petunjuk Lapangan</span><span>04</span></div>
-        <h2>Cara Main</h2>
-        <div class="controls pc-controls">
-          <div><b>WASD</b> lari otomatis</div>
-          <div><b>Mouse</b> lihat</div>
-          <div><b>Space ×2</b> double jump / lompat di dinding</div>
-          <div><b>C / Ctrl</b> turun &amp; slide</div>
-          <div><b>R</b> respawn</div>
-          <div><b>Esc</b> jeda</div>
+      <aside class="m-card" id="menu-card" aria-label="Level berikutnya">
+        <div class="card-top">
+          <span class="card-kicker">NEXT DROP</span>
+          <span class="card-stars" id="card-stars">◆◇◇</span>
         </div>
-        <div class="controls touch-controls">
-          <div><b>Joystick</b> kiri = lari otomatis, arah saja</div>
-          <div><b>Geser kanan</b> = lihat</div>
-          <div><b>LOMPAT 2×</b> = double jump</div>
-          <div><b>Dinding bercahaya</b> = wall-run sambil lari</div>
-          <div><b>Pad</b> pijak pad oranye = jump pad · pad biru = boost</div>
-          <div><b>Orb</b> kumpulkan orb buat skor orb</div>
+        <div class="card-num" id="card-num">01</div>
+        <div class="card-body">
+          <h3 id="card-name">Rooftop Run</h3>
+          <p id="card-sub">Lompat, double jump, wall-run pertama.</p>
+          <dl class="card-stats">
+            <div><dt>TERBAIK</dt><dd id="card-best">—</dd></div>
+            <div><dt>PAR</dt><dd id="card-par">1:15</dd></div>
+            <div><dt>ORB</dt><dd id="card-orbs">0/6</dd></div>
+          </dl>
+        </div>
+        <div class="card-edge" aria-hidden="true"></div>
+      </aside>
+
+      <footer class="m-foot">
+        <div class="foot-progress">
+          <span id="menu-progress">0/16 LEVEL</span>
+          <div class="foot-bar"><i id="menu-progress-bar"></i></div>
+        </div>
+        <div class="foot-right">AUTO-RUN · DOUBLE JUMP · WALL-RUN · SLIDE</div>
+      </footer>
+    </section>
+
+    <!-- ============================= LEVEL SELECT ============================= -->
+    <section id="screen-levels" class="screen" data-screen="levels">
+      <div class="sheet">
+        <header class="sheet-head">
+          <div>
+            <span class="kicker">ARSIP / 16 RUTE</span>
+            <h2>PILIH LEVEL</h2>
+          </div>
+          <button class="btn-ghost btn-back" id="btn-levels-back" type="button">← KEMBALI</button>
+        </header>
+        <div id="level-grid" class="level-grid"></div>
+      </div>
+    </section>
+
+    <!-- ============================= SETTINGS ============================= -->
+    <section id="screen-settings" class="screen" data-screen="settings">
+      <div class="sheet sheet-narrow">
+        <header class="sheet-head">
+          <div>
+            <span class="kicker">SISTEM / PENGATURAN</span>
+            <h2>PENGATURAN</h2>
+          </div>
+          <button class="btn-ghost btn-back" id="btn-settings-back" type="button">← KEMBALI</button>
+        </header>
+
+        <div class="set-block">
+          <label class="set-row" for="set-sens">
+            <span class="set-name">SENSITIVITAS LIHAT</span>
+            <input id="set-sens" type="range" min="0.4" max="2.2" step="0.05" />
+            <span id="set-sens-val" class="set-val">x1.00</span>
+          </label>
+          <label class="set-row" for="set-vol">
+            <span class="set-name">VOLUME</span>
+            <input id="set-vol" type="range" min="0" max="100" step="5" />
+            <span id="set-vol-val" class="set-val">90%</span>
+          </label>
+          <label class="set-row set-check" for="set-sound">
+            <span class="set-name">SUARA</span>
+            <input id="set-sound" type="checkbox" checked />
+            <i class="switch" aria-hidden="true"></i>
+          </label>
+          <label class="set-row set-check" for="set-invert">
+            <span class="set-name">BALIK ARAH Y</span>
+            <input id="set-invert" type="checkbox" />
+            <i class="switch" aria-hidden="true"></i>
+          </label>
+        </div>
+
+        <div class="set-block">
+          <div class="set-title">KUALITAS GRAFIS</div>
+          <div class="quality-row" id="quality-row" role="radiogroup" aria-label="Kualitas grafis">
+            <button type="button" data-q="auto">OTOMATIS</button>
+            <button type="button" data-q="ultra">ULTRA</button>
+            <button type="button" data-q="high">TINGGI</button>
+            <button type="button" data-q="balanced">SEIMBANG</button>
+            <button type="button" data-q="battery">HEMAT</button>
+          </div>
+          <p class="set-note" id="quality-note">Otomatis menyesuaikan resolusi & efek dengan FPS HP-mu.</p>
+        </div>
+
+        <button id="btn-reset" class="btn-danger" type="button">RESET SEMUA PROGRES</button>
+      </div>
+    </section>
+
+    <!-- ============================= HELP ============================= -->
+    <section id="screen-help" class="screen" data-screen="help">
+      <div class="sheet">
+        <header class="sheet-head">
+          <div>
+            <span class="kicker">MANUAL LAPANGAN</span>
+            <h2>CARA MAIN</h2>
+          </div>
+          <button class="btn-ghost btn-back" id="btn-help-back" type="button">← KEMBALI</button>
+        </header>
+
+        <div class="help-grid">
+          <div class="help-col">
+            <h3>KEYBOARD + MOUSE</h3>
+            <ul class="keys">
+              <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Lari otomatis, arahkan</span></li>
+              <li><kbd>MOUSE</kbd><span>Lihat sekeliling</span></li>
+              <li><kbd>SPACE</kbd><span>Lompat · tekan 2× = double jump</span></li>
+              <li><kbd>SPACE</kbd><span>Di dinding bercahaya = wall-jump</span></li>
+              <li><kbd>C</kbd><span>Slide saat lari · turun cepat di dinding</span></li>
+              <li><kbd>R</kbd><span>Respawn ke checkpoint</span></li>
+              <li><kbd>ESC</kbd><span>Jeda</span></li>
+            </ul>
+          </div>
+          <div class="help-col">
+            <h3>LAYAR SENTUH</h3>
+            <ul class="keys">
+              <li><kbd>JOYSTICK</kbd><span>Kiri: lari & arah</span></li>
+              <li><kbd>GESER</kbd><span>Kanan: lihat</span></li>
+              <li><kbd>▲</kbd><span>Lompat · 2× = double jump</span></li>
+              <li><kbd>▼</kbd><span>Slide / turun di dinding</span></li>
+              <li><kbd>PAD ORANYE</kbd><span>Jump pad</span></li>
+              <li><kbd>PAD BIRU</kbd><span>Boost kecepatan</span></li>
+              <li><kbd>ORB</kbd><span>Kumpulkan buat skor</span></li>
+            </ul>
+          </div>
         </div>
         <ul class="tips">
-          <li>Dinding <b>bercahaya</b> = bisa wall-run. Tekan lompat saat di dinding buat pindah dinding.</li>
-          <li>Lepas kecepatan sejajar dinding → meluncur turun pelan di dinding (wall-slide).</li>
-          <li>Tahan TURUN sambil lari = slide. Di dinding, tombol yang sama bikin kamu turun cepat.</li>
-          <li>Hati-hati bar <b>merah muda</b> berputar — kena = balik ke checkpoint.</li>
-          <li>Selesaikan level buat buka level berikutnya. Pip ◆ dari kecepatan waktu!</li>
+          <li>Dinding <b>bercahaya oranye</b> bisa di-wall-run. Lari sejajar dinding, lalu tekan lompat untuk pindah dinding.</li>
+          <li>Tahan <b>TURUN</b> sambil lari = slide. Di dinding, tombol yang sama bikin turun cepat.</li>
+          <li>Hindari bar <b>merah</b> berputar dan <b>laser</b> — kena = balik ke checkpoint.</li>
+          <li>Pip ◆ dari kecepatan waktu: 3 pip di bawah 70% par.</li>
         </ul>
-        <button id="btn-help-back" class="btn btn-ghost" type="button">← Kembali</button>
+        <p class="credits-note">
+          Asset: Kenney &amp; Quaternius (CC0), Poly Haven HDRI (CC0),
+          Poly by Google &amp; J-Toastie (CC-BY 3.0). Font: SIL Open Font License.
+          Detail: <code>CREDITS.md</code>.
+        </p>
+        <button id="btn-help-back2" class="btn-ghost" type="button">← KEMBALI</button>
       </div>
-    </div>
+    </section>
 
-    <!-- Pause -->
-    <div id="screen-pause" class="screen">
-      <div class="panel panel-form">
-        <div class="form-head"><span>Z-Corp // Jeda</span><span>05</span></div>
-        <h2>Jeda</h2>
+    <!-- ============================= PAUSE ============================= -->
+    <section id="screen-pause" class="screen" data-screen="pause">
+      <div class="pause-panel">
+        <span class="kicker">RUNNER DIAM</span>
+        <h2>JEDA</h2>
         <p class="sub" id="pause-info"></p>
-        <button id="btn-resume" class="btn btn-primary" type="button">Lanjut Main</button>
-        <button id="btn-restart" class="btn btn-ghost" type="button">Ulang Level</button>
-        <button id="btn-pause-settings" class="btn btn-ghost" type="button">Pengaturan</button>
-        <button id="btn-quit" class="btn btn-ghost" type="button">Menu Utama</button>
+        <button id="btn-resume" class="btn-primary" type="button">LANJUT LARI</button>
+        <button id="btn-restart" class="btn-ghost" type="button">ULANG LEVEL</button>
+        <button id="btn-pause-settings" class="btn-ghost" type="button">PENGATURAN</button>
+        <button id="btn-quit" class="btn-ghost" type="button">MENU UTAMA</button>
       </div>
-    </div>
+    </section>
 
-    <!-- Level complete -->
-    <div id="screen-complete" class="screen">
-      <div class="panel panel-form panel-complete">
-        <div id="complete-stamp" class="record-stamp" hidden>REKOR</div>
-        <div class="form-head"><span>Z-Corp // Lembar Hasil</span><span>06</span></div>
-        <h2>FINISH!</h2>
+    <!-- ============================= COMPLETE ============================= -->
+    <section id="screen-complete" class="screen" data-screen="complete">
+      <div class="complete-panel">
+        <div id="complete-stamp" class="stamp" hidden>NEW RECORD</div>
+        <span class="kicker">RUTE SELESAI</span>
+        <h2>LEVEL CLEAR</h2>
         <p class="sub" id="complete-level">Level 1 — Rooftop Run</p>
-        <div id="complete-stars">◆◆◇</div>
-        <div id="complete-time">0:00.00</div>
-        <p class="result-row" id="complete-best"></p>
-        <p class="result-row" id="complete-gems"></p>
-        <button id="btn-next" class="btn btn-primary" type="button">Level Berikutnya</button>
-        <button id="btn-replay" class="btn btn-ghost" type="button">Main Lagi</button>
-        <button id="btn-complete-levels" class="btn btn-ghost" type="button">Pilih Level</button>
-        <button id="btn-complete-menu" class="btn btn-ghost" type="button">Menu Utama</button>
+        <div id="complete-time" class="big-time">0:00.00</div>
+        <div id="complete-stars" class="big-stars">◆◆◇</div>
+        <div class="complete-rows">
+          <p id="complete-best"></p>
+          <p id="complete-gems"></p>
+        </div>
+        <div class="complete-actions">
+          <button id="btn-next" class="btn-primary" type="button">LEVEL BERIKUTNYA</button>
+          <button id="btn-replay" class="btn-ghost" type="button">MAIN LAGI</button>
+          <button id="btn-complete-levels" class="btn-ghost" type="button">PILIH LEVEL</button>
+          <button id="btn-complete-menu" class="btn-ghost" type="button">MENU UTAMA</button>
+        </div>
       </div>
-    </div>
+    </section>
 
     <script>
       window.addEventListener('error', function (e) {
         try {
-          var el = document.getElementById('menu-sub');
-          if (el) el.textContent = 'Error: ' + (e.message || 'gagal memuat');
+          var el = document.getElementById('load-label');
+          if (el) el.textContent = 'ERROR: ' + (e.message || 'gagal memuat');
         } catch (_) {}
       });
       window.addEventListener('unhandledrejection', function (e) {
         try {
-          var el = document.getElementById('menu-sub');
+          var el = document.getElementById('load-label');
           if (el) {
             var r = e.reason;
-            el.textContent = 'Error: ' + String((r && r.message) || r).slice(0, 120);
+            el.textContent = 'ERROR: ' + String((r && r.message) || r).slice(0, 120);
           }
         } catch (_) {}
       });

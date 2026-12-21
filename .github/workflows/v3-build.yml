@@ -1,0 +1,94 @@
+name: v3 — Web + Android APK
+
+# PARKOUR//ZERO v3 (C++20 / raylib / OpenGL ES 3.0)
+# - web:    Emscripten build -> artifact "parkour-zero-v3-web"
+# - android: NDK + CMake + Gradle assembleDebug -> artifact "parkour-zero-v3-apk"
+# APK dibangun di runner GitHub (bukan di HP) supaya Gradle tidak kehabisan RAM.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, release/v3]
+    paths:
+      - 'v3/**'
+      - '.github/workflows/v3-build.yml'
+
+permissions:
+  contents: read
+
+env:
+  RAYLIB_COMMIT: '0a77048'
+
+jobs:
+  web:
+    name: Web build (Emscripten / WebGL2)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Emscripten
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq emscripten
+          echo "EMSDK=$(dirname $(dirname $(readlink -f $(which emcc))))" >> "$GITHUB_ENV"
+
+      - name: Build raylib (web, ES3)
+        run: |
+          curl -fsSL "https://github.com/raysan5/raylib/archive/${RAYLIB_COMMIT}.tar.gz" | tar -xz -C /tmp
+          RL=$(ls -d /tmp/raylib-*/ | head -1)
+          make -C "${RL}src" -j4 PLATFORM=PLATFORM_WEB GRAPHICS=GRAPHICS_API_OPENGL_ES3 RAYLIB_LIBTYPE=STATIC
+          cp "${RL}src/libraylib.web.a" /tmp/libraylib_web.a
+          echo "RAYLIB_SRC=${RL%/}" >> "$GITHUB_ENV"
+          echo "RAYLIB_LIB=/tmp/libraylib_web.a" >> "$GITHUB_ENV"
+
+      - name: Build game (web)
+        run: bash v3/tools/build_web.sh "$GITHUB_WORKSPACE/v3/web-dist" game
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: parkour-zero-v3-web
+          path: v3/web-dist/
+          if-no-files-found: error
+
+  android:
+    name: Android APK (arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK + CMake + platform
+        run: |
+          sdkmanager --install "ndk;27.0.12077973" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0" > /tmp/sdk_install.log 2>&1 || { tail -40 /tmp/sdk_install.log; exit 1; }
+          echo "ANDROID_NDK_HOME=${ANDROID_SDK_ROOT}/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          echo "PZ_NDK_VERSION=27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Build raylib static (android arm64) + native link check
+        env:
+          RAYLIB_SRC: /tmp/raylib-src
+        run: bash v3/tools/build_android.sh
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        working-directory: v3/android
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: parkour-zero-v3-apk
+          path: v3/android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

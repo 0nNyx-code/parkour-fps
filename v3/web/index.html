@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>PARKOUR//ZERO</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1220; color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; background: #0b1220; }
+  #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(120% 90% at 50% 40%, #14335a 0%, #0b1220 70%); z-index: 10; transition: opacity .45s ease; }
+  #boot .mark { font-weight: 900; letter-spacing: .06em; font-size: clamp(34px, 8vw, 84px); line-height: 1; font-style: italic; }
+  #boot .mark span { color: #28e0ff; }
+  #boot .mark i { color: #ff5a4e; font-style: normal; }
+  #boot .sub { margin-top: 10px; font-size: 12px; letter-spacing: .38em; opacity: .65; text-transform: uppercase; }
+  #boot .bar { margin-top: 26px; width: min(46vw, 320px); height: 4px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; }
+  #boot .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #28e0ff, #b6ff3b); transition: width .2s; }
+  #boot .tip { margin-top: 14px; font-size: 11px; letter-spacing: .18em; opacity: .45; }
+  #boot.done { opacity: 0; pointer-events: none; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #0b1220f2; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; font-size: 15px; letter-spacing: .16em; }
+  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="boot">
+  <div class="mark">PARKOUR<i>//</i><span>ZERO</span></div>
+  <div class="sub">Z-CORP CAMPUS TRIALS</div>
+  <div class="bar"><i id="bootbar"></i></div>
+  <div class="tip">MENYIAPKAN MESIN 3D…</div>
+</div>
+<div id="rotate">PUTAR HP KE LANDSCAPE &nbsp;↻</div>
+<script>
+  window.__logs = [];
+  (function(){ var L=console.log,E=console.error,W=console.warn; console.log=function(){ window.__logs.push('L '+Array.prototype.join.call(arguments,' ')); L.apply(console,arguments); }; console.error=function(){ window.__logs.push('E '+Array.prototype.join.call(arguments,' ')); E.apply(console,arguments); }; console.warn=function(){ window.__logs.push('W '+Array.prototype.join.call(arguments,' ')); W.apply(console,arguments); }; window.addEventListener('error', function(e){ window.__logs.push('X '+e.message+' @'+e.filename+':'+e.lineno); }); })();
+  var canvas = document.getElementById('canvas');
+  var coarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+  // cap dpr: phone screens are dense; the renderer also scales internally
+  var DPR = Math.min(window.devicePixelRatio || 1, coarse ? 1.35 : 1.5);
+  function fit() {
+    var w = Math.max(2, Math.round(window.innerWidth * DPR)), h = Math.max(2, Math.round(window.innerHeight * DPR));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (window.Module && Module.setCanvasSize) { try { Module.setCanvasSize(w, h, false); } catch (e) {} }
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', function () { setTimeout(fit, 250); });
+  // first tap on a phone: go fullscreen + lock landscape (best effort, requires a gesture)
+  function tryFullscreen() {
+    if (!coarse) return;
+    var el = document.documentElement;
+    var rq = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (rq && !document.fullscreenElement) { try { rq.call(el); } catch (e) {} }
+    if (screen.orientation && screen.orientation.lock) { try { screen.orientation.lock('landscape').catch(function(){}); } catch (e) {} }
+  }
+  window.addEventListener('pointerdown', function () { if (!window.__fsDone) { window.__fsDone = true; tryFullscreen(); } }, { passive: true });
+  var Module = {
+    canvas: canvas,
+    setStatus: function (t) { if (t === 'Ready') document.getElementById('boot').classList.add('done'); },
+    onRuntimeInitialized: function () {
+      fit();
+      if (window.__booted) return; window.__booted = true;
+      setTimeout(function () { var b = document.getElementById('boot'); if (b) b.style.display = 'none'; }, 280);
+    },
+    onAbort: function (what) { var s = document.querySelector('#boot .sub'); if (s) s.textContent = 'GAGAL MEMUAT: ' + what; }
+  };
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+</script>
+<script async type="text/javascript" src="index.js"></script>
+</body>
+</html>

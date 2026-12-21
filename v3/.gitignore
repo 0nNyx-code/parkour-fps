@@ -1,0 +1,10 @@
+# build outputs / generated
+build/
+web/test/
+android/build/
+android/.gradle/
+android/native/
+android/local.properties
+*.o
+*.so
+__pycache__/

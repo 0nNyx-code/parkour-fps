@@ -2,11 +2,13 @@
  * progress.ts — penyimpanan lokal (localStorage): settings pemain dan
  * progres level (unlockedMax, best time, pip, orb, level terakhir).
  */
+export type QualityPref = 'auto' | 'ultra' | 'high' | 'balanced' | 'battery';
+
 export interface Settings {
   /** Look sensitivity multiplier (0.4 .. 2.2). */
   sens: number;
   invertY: boolean;
-  quality: 'high' | 'low';
+  quality: QualityPref;
   volume: number;
   muted: boolean;
 }
@@ -30,7 +32,7 @@ const DEFAULTS: SaveData = {
   settings: {
     sens: 1.0,
     invertY: false,
-    quality: 'high',
+    quality: 'auto',
     volume: 0.9,
     muted: false,
   },
@@ -51,11 +53,15 @@ export function loadSave(): SaveData {
     // Pick known settings fields explicitly: fields from older saves that
     // are no longer part of Settings are simply ignored.
     const ps: Partial<Settings> = parsed.settings ?? {};
+    // migrate v1 values ('high' / 'low')
+    const rawQ = (ps.quality as string | undefined) ?? '';
+    const quality: QualityPref =
+      rawQ === 'low' ? 'battery' : rawQ === 'high' || rawQ === '' ? 'auto' : (rawQ as QualityPref);
     return {
       settings: {
         sens: ps.sens ?? DEFAULTS.settings.sens,
         invertY: ps.invertY ?? DEFAULTS.settings.invertY,
-        quality: ps.quality ?? DEFAULTS.settings.quality,
+        quality,
         volume: ps.volume ?? DEFAULTS.settings.volume,
         muted: ps.muted ?? DEFAULTS.settings.muted,
       },

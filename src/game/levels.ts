@@ -2,8 +2,8 @@
  * levels.ts — definisi 16 level: nama, langit, accent, waktu par, pad,
  * mover, hazard, laser, low-gravity, dan daftar decor/decorGlb per level.
  */
-import type { DecorKind } from './Decor';
-import type { SkyPresetName } from './Sky';
+import type { DecorKind } from '../world/decor';
+import type { SkyPresetName } from '../world/sky';
 
 export interface MoverConfig {
   name: string;

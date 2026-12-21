@@ -1,0 +1,115 @@
+# PARKOUR//ZERO v3 — "THE RUNNER" hero statue v2 (Z-CORP campus trophy)
+# Dynamic frozen-sprint pose (lean forward, knee drive, rear toe-off), armored suit with
+# tube-band plating, jetpack thrusters, helmet greebles, bolted plinth + engraved plate.
+# Z up, metres. ~1.45 m figure on a 0.28 m plinth. Game-res.
+# RULE: rot=/scale= must precede move (or live in the shape ctor with at=) — never after.
+smooth(38)
+
+# ============================================================ PLINTH (stepped, bolted)
+_lo = cyl(0.68, 0.12, z0=0, segs=36) | bevel(top_rim, 0.03, segs=3)
+_bolt = cyl(0.020, 0.038, z0=0.12, segs=10)
+plinth = _lo | add(cyl(0.55, 0.16, z0=0.12, segs=36) | bevel(top_rim, 0.028, segs=3))
+  | add(_bolt | radial(12, r=0.615))
+  | mat("ceramic", color=(0.10, 0.12, 0.16), roughness=0.35)
+_vent = box(0.016, 0.085, 0.055) | move(0.556, 0, 0.20)
+plinth_vents = _vent | radial(10, r=0) | mat("graphite", color=(0.07, 0.09, 0.12), roughness=0.5)
+ring_neon = torus(0.567, 0.024, at=(0, 0, 0.215), segs=40, rings=6) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
+ring_gold = torus(0.685, 0.016, at=(0, 0, 0.055), segs=40, rings=5) | mat("gold", color=(0.95, 0.72, 0.28))
+
+# name plate: gold slab + engraved text (facing -Y). Text is built on XY, rotated to face -Y, moved out.
+badge = box(0.52, 0.034, 0.135) | bevel(vertical, 0.013, segs=2) | move(0, -0.545, 0.20) | mat("gold", color=(0.95, 0.72, 0.28))
+txt1 = text3d("THE RUNNER", size=0.052, depth=0.014) | rot(90, 0, 0) | move(0, -0.560, 0.222) | mat("rubber", color=(0.05, 0.06, 0.09))
+txt2 = text3d("ZC-07", size=0.028, depth=0.012) | rot(90, 0, 0) | move(0, -0.560, 0.163) | mat("rubber", color=(0.05, 0.06, 0.09))
+
+# ============================================================ SUIT BODY (tubes follow the skeleton)
+torso = tube(spline([(0, 0.06, 0.97), (0, 0.0, 1.12), (0, -0.10, 1.30), (0, -0.17, 1.44)], 8), [0.150, 0.132, 0.160, 0.082], segs=14) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+# right leg — knee drive (front)
+r_thigh = tube(spline([(0.09, 0.02, 0.98), (0.12, -0.12, 0.96), (0.15, -0.24, 0.92)], 6), [0.104, 0.092, 0.078], segs=12) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+r_shin  = tube(spline([(0.15, -0.24, 0.92), (0.14, -0.30, 0.74), (0.13, -0.34, 0.58)], 6), [0.074, 0.058, 0.046], segs=12) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+r_foot  = tube(spline([(0.13, -0.34, 0.58), (0.125, -0.41, 0.42), (0.12, -0.47, 0.30)], 6), [0.050, 0.052, 0.036], segs=10) | mat("rubber", color=(0.055, 0.075, 0.105))
+# left leg — extended rear (toe-off)
+l_thigh = tube(spline([(-0.09, 0.10, 0.98), (-0.11, 0.18, 0.86), (-0.12, 0.24, 0.74)], 6), [0.104, 0.090, 0.072], segs=12) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+l_shin  = tube(spline([(-0.12, 0.24, 0.74), (-0.125, 0.32, 0.62), (-0.13, 0.38, 0.52)], 6), [0.068, 0.056, 0.044], segs=12) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+l_foot  = tube(spline([(-0.13, 0.38, 0.52), (-0.13, 0.44, 0.42), (-0.13, 0.49, 0.33)], 6), [0.048, 0.050, 0.034], segs=10) | mat("rubber", color=(0.055, 0.075, 0.105))
+# left arm — swinging forward/up
+l_uarm = tube(spline([(-0.185, -0.13, 1.40), (-0.22, -0.24, 1.32), (-0.24, -0.32, 1.26)], 6), [0.062, 0.054, 0.046], segs=12) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+l_farm = tube(spline([(-0.24, -0.32, 1.26), (-0.225, -0.40, 1.34), (-0.20, -0.45, 1.42)], 6), [0.046, 0.040, 0.034], segs=12) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+# right arm — swinging back
+r_uarm = tube(spline([(0.185, -0.11, 1.40), (0.225, 0.00, 1.32), (0.25, 0.06, 1.24)], 6), [0.062, 0.054, 0.046], segs=12) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+r_farm = tube(spline([(0.25, 0.06, 1.24), (0.245, 0.15, 1.16), (0.24, 0.22, 1.10)], 6), [0.046, 0.040, 0.034], segs=12) | mat("suit", color=(0.93, 0.95, 0.975), roughness=0.30)
+
+# ============================================================ DARK RUBBER (joints, gloves, hips)
+r_knee = sphere(0.078, at=(0.15, -0.24, 0.92), segs=14, rings=8) | mat("rubber", color=(0.055, 0.075, 0.105))
+l_knee = sphere(0.072, at=(-0.12, 0.24, 0.74), segs=14, rings=8) | mat("rubber", color=(0.055, 0.075, 0.105))
+r_elb = sphere(0.052, at=(0.25, 0.06, 1.24), segs=12, rings=7) | mat("rubber", color=(0.055, 0.075, 0.105))
+l_elb = sphere(0.052, at=(-0.24, -0.32, 1.26), segs=12, rings=7) | mat("rubber", color=(0.055, 0.075, 0.105))
+hips = sphere(0.128, segs=16, rings=9) | scale(1, 1, 0.82) | move(0, 0.055, 0.995) | mat("rubber", color=(0.055, 0.075, 0.105))
+r_hand = sphere(0.052, at=(0.24, 0.245, 1.075), segs=12, rings=7) | mat("rubber", color=(0.055, 0.075, 0.105))
+l_hand = sphere(0.052, at=(-0.195, -0.475, 1.452), segs=12, rings=7) | mat("rubber", color=(0.055, 0.075, 0.105))
+jaw = sphere(0.094, segs=16, rings=9) | scale(1, 1, 0.85) | move(0, -0.29, 1.525) | mat("rubber", color=(0.055, 0.075, 0.105))
+collar = torus(0.088, 0.022, segs=16, rings=5) | rot(18, 0, 0) | move(0, -0.165, 1.452) | mat("rubber", color=(0.055, 0.075, 0.105))
+belt = torus(0.152, 0.030, at=(0, 0.05, 1.045), segs=18, rings=6) | mat("rubber", color=(0.055, 0.075, 0.105))
+buckle = box(0.075, 0.030, 0.055) | bevel(vertical, 0.010, segs=2) | move(0, -0.105, 1.045) | mat("gold", color=(0.95, 0.72, 0.28))
+
+# ============================================================ ARMOR PLATING (tube bands hug the limbs)
+chestplate = tube(spline([(0, -0.070, 1.235), (0, -0.10, 1.30), (0, -0.138, 1.375)], 5), [0.170, 0.178, 0.150], segs=14) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+core_ring = torus(0.058, 0.013, segs=14, rings=5) | rot(90, 0, 0) | move(0, -0.288, 1.305) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+core = sphere(0.045, at=(0, -0.275, 1.305), segs=12, rings=7) | mat("neon", color=(0.10, 0.80, 0.95), emission=7)
+# shoulder pauldrons + equator neon
+sh_l = sphere(0.096, segs=16, rings=9) | scale(1, 1, 0.82) | move(-0.20, -0.125, 1.435) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+sh_r = sphere(0.096, segs=16, rings=9) | scale(1, 1, 0.82) | move(0.20, -0.105, 1.435) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+sh_neon_l = torus(0.092, 0.011, at=(-0.20, -0.125, 1.435), segs=14, rings=4) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
+sh_neon_r = torus(0.092, 0.011, at=(0.20, -0.105, 1.435), segs=14, rings=4) | mat("neon", color=(0.10, 0.80, 0.95), emission=4)
+# thigh / shin / forearm bands
+r_tband = tube(spline([(0.115, -0.07, 0.966), (0.135, -0.17, 0.942)], 4), [0.113, 0.101], segs=12) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+l_tband = tube(spline([(-0.104, 0.14, 0.92), (-0.114, 0.20, 0.82)], 4), [0.109, 0.092], segs=12) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+r_sband = tube(spline([(0.144, -0.267, 0.83), (0.137, -0.316, 0.70)], 4), [0.079, 0.066], segs=12) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+l_sband = tube(spline([(-0.121, 0.267, 0.70), (-0.125, 0.32, 0.62)], 4), [0.075, 0.065], segs=12) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+l_uband = tube(spline([(-0.204, -0.1965, 1.351), (-0.221, -0.2535, 1.309)], 4), [0.066, 0.060], segs=12) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+l_fband = tube(spline([(-0.228, -0.359, 1.308), (-0.212, -0.411, 1.372)], 4), [0.050, 0.044], segs=12) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+r_uband = tube(spline([(0.208, -0.051, 1.344), (0.227, 0.0005, 1.296)], 4), [0.066, 0.060], segs=12) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+r_fband = tube(spline([(0.247, 0.108, 1.198), (0.243, 0.172, 1.142)], 4), [0.050, 0.044], segs=12) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+# boot toe caps + ankle neon cuffs
+r_toe = sphere(0.042, segs=12, rings=6) | scale(1, 1.3, 0.9) | move(0.12, -0.465, 0.31) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
+l_toe = sphere(0.040, segs=12, rings=6) | scale(1, 1.3, 0.9) | move(-0.13, 0.485, 0.34) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
+r_ankle = tube(spline([(0.138, -0.333, 0.60), (0.131, -0.35, 0.565)], 3), [0.052, 0.049], segs=10) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
+l_ankle = tube(spline([(-0.13, 0.375, 0.54), (-0.13, 0.392, 0.505)], 3), [0.050, 0.047], segs=10) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
+
+# ============================================================ HELMET
+head = sphere(0.125, segs=20, rings=11) | scale(1, 1.02, 1) | move(0, -0.235, 1.575) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.24)
+visor = box(0.19, 0.075, 0.060) | rot(10, 0, 0) | bevel(vertical, 0.028, segs=4) | move(0, -0.345, 1.585) | mat("neon", color=(0.10, 0.80, 0.95), emission=8)
+brow = box(0.20, 0.05, 0.035) | rot(10, 0, 0) | bevel(vertical, 0.014, segs=2) | move(0, -0.335, 1.648) | mat("graphite", color=(0.10, 0.13, 0.17), roughness=0.4)
+pod_l = cyl(0.045, 0.050, at=(-0.118, -0.225, 1.56), axis=x, segs=12) | mat("graphite", color=(0.10, 0.13, 0.17), roughness=0.4)
+pod_r = cyl(0.045, 0.050, at=(0.118, -0.225, 1.56), axis=x, segs=12) | mat("graphite", color=(0.10, 0.13, 0.17), roughness=0.4)
+pod_dot_l = sphere(0.016, at=(-0.148, -0.225, 1.56), segs=10, rings=5) | mat("neon", color=(0.98, 0.30, 0.22), emission=7)
+pod_dot_r = sphere(0.016, at=(0.148, -0.225, 1.56), segs=10, rings=5) | mat("neon", color=(0.98, 0.30, 0.22), emission=7)
+fin = box(0.030, 0.24, 0.075) | rot(24, 0, 0) | bevel(vertical, 0.024, segs=3) | move(0, -0.205, 1.765) | mat("rubber", color=(0.055, 0.075, 0.105))
+fin_glow = box(0.014, 0.19, 0.022) | rot(24, 0, 0) | bevel(vertical, 0.007, segs=2) | move(0, -0.212, 1.812) | mat("neon", color=(0.98, 0.30, 0.22), emission=6)
+ant = cyl(0.008, 0.16, z0=0, segs=8) | rot(-14, 0, 0) | move(0.062, -0.18, 1.665) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
+ant_tip = sphere(0.014, at=(0.062, -0.14, 1.822), segs=8, rings=5) | mat("neon", color=(0.98, 0.30, 0.22), emission=8)
+# breathing hose: jaw -> backpack
+hose = tube(spline([(0.075, -0.27, 1.50), (0.13, -0.16, 1.42), (0.13, 0.0, 1.34), (0.09, 0.08, 1.28)], 8), [0.016, 0.016, 0.016, 0.016], segs=8) | mat("rubber", color=(0.055, 0.075, 0.105))
+
+# ============================================================ JETPACK (graphite, tilted with the back)
+pack = box(0.21, 0.10, 0.26) | rot(22, 0, 0) | bevel(vertical, 0.026, segs=3) | move(0, 0.085, 1.27) | mat("graphite", color=(0.10, 0.13, 0.17), roughness=0.4)
+pack_cover = box(0.15, 0.045, 0.16) | rot(22, 0, 0) | bevel(vertical, 0.016, segs=2) | move(0, 0.062, 1.33) | mat("ceramic", color=(0.93, 0.95, 0.975), roughness=0.26)
+thr_l = cone(0.030, 0.046, 0.09) | rot(170, 0, 0) | move(-0.062, 0.145, 1.10) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+thr_r = cone(0.030, 0.046, 0.09) | rot(170, 0, 0) | move(0.062, 0.145, 1.10) | mat("brushed_steel", color=(0.85, 0.89, 0.94))
+exh_l = cone(0.026, 0.010, 0.05) | rot(170, 0, 0) | move(-0.062, 0.152, 1.045) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
+exh_r = cone(0.026, 0.010, 0.05) | rot(170, 0, 0) | move(0.062, 0.152, 1.045) | mat("neon", color=(0.10, 0.80, 0.95), emission=6)
+pack_vents = box(0.09, 0.014, 0.012) | add(box(0.09, 0.014, 0.012), at=[(0, 0.004, 0.05)]) | move(0, 0.133, 1.295) | mat("neon", color=(0.98, 0.30, 0.22), emission=3)
+pack_ant = cyl(0.006, 0.18, z0=0, segs=6) | rot(8, 0, 6) | move(-0.07, 0.075, 1.40) | mat("brushed_steel", color=(0.82, 0.87, 0.93))
+
+# ============================================================ NEON SUIT SEAMS
+spine = box(0.030, 0.024, 0.30) | rot(28, 0, 0) | bevel(vertical, 0.007, segs=2) | move(0, 0.105, 1.215) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
+side_l = box(0.020, 0.020, 0.24) | rot(28, 0, 0) | bevel(vertical, 0.006, segs=2) | move(-0.150, -0.045, 1.225) | mat("neon", color=(0.10, 0.80, 0.95), emission=3)
+side_r = box(0.020, 0.020, 0.24) | rot(28, 0, 0) | bevel(vertical, 0.006, segs=2) | move(0.150, -0.045, 1.225) | mat("neon", color=(0.10, 0.80, 0.95), emission=3)
+wrist_l = tube(spline([(-0.205, -0.433, 1.400), (-0.199, -0.454, 1.423)], 3), [0.040, 0.037], segs=10) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
+wrist_r = tube(spline([(0.2412, 0.1908, 1.1232), (0.24, 0.22, 1.10)], 3), [0.040, 0.037], segs=10) | mat("neon", color=(0.10, 0.80, 0.95), emission=5)
+
+light("sun", dir=(0.5, -0.6, 0.75), power=900, color=(1.0, 0.97, 0.92))
+light("area", at=(-2.2, -2.6, 2.4), look=(0, 0, 1.1), size=1.6, power=90, color=(0.85, 0.93, 1.0))
+ground(color=(0.30, 0.40, 0.52), roughness=0.5)
+world(color=(0.42, 0.66, 0.9))
+camera((2.1, -3.4, 1.9), (0, 0, 1.05), fov=38)
+render(size=(560, 620), spp=24)

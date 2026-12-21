@@ -1,0 +1,66 @@
+// PARKOUR//ZERO v3 — Android build (single module: NativeActivity + CMake + raylib static lib)
+plugins {
+    id 'com.android.application' version '8.5.2'
+}
+
+android {
+    namespace 'com.zcorp.parkourzero'
+    compileSdk 35
+    ndkVersion System.getenv('PZ_NDK_VERSION') ?: '27.0.12077973'
+
+    defaultConfig {
+        applicationId 'com.zcorp.parkourzero'
+        minSdk 24
+        targetSdk 35
+        versionCode 300
+        versionName '3.0.0'
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_static', '-DRAYLIB_DIR=' + project.file('native/raylib').absolutePath
+                cppFlags '-std=c++20'
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            res.srcDirs = ['res']
+            assets.srcDirs = ["$buildDir/generated/pzassets"]
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging false
+        }
+    }
+}
+
+tasks.register('syncAssets', Copy) {
+    from('../../assets')
+    into("$buildDir/generated/pzassets/assets")
+}
+tasks.named('preBuild') { dependsOn 'syncAssets' }
