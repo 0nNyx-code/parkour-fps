@@ -60,7 +60,7 @@ android {
 }
 
 tasks.register('syncAssets', Copy) {
-    from('../../assets')
+    from('../assets')
     into("$buildDir/generated/pzassets/assets")
 }
 tasks.named('preBuild') { dependsOn 'syncAssets' }
