@@ -1,4 +1,4 @@
-name: v3 — Web + Android APK
+name: v3 - Web + Android APK
 
 # PARKOUR//ZERO v3 (C++20 / raylib / OpenGL ES 3.0)
 # - web:    Emscripten build -> artifact "parkour-zero-v3-web"
@@ -112,15 +112,9 @@ jobs:
           path: v3/android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Publish APK + web to Release
+      - name: Publish APK to Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v3-apk-$(date -u +%Y%m%d%d%S%3)
-          (cd v3/web-dist && zip -qr "$GITHUB_WORKSPACE/pz-web.zip" .)
-          gh release create "$TAG" \
-            v3/android/build/outputs/apk/debug/*.apk \
-            pz-web.zip \
-            --title "PARKOUR//ZERO v3 ┐ APK arm64 + Web" \
-            --notes "APK debug (sideload): izinkkan install dari sumber tidak dikenal, lalu buka APK. Web: extract pz-web.zip lalu serve statik. Build: ${GITHUB_SHA:0:7}." \
-            --target "$GITHUB_SHA"
+          TAG="v3-apk-$(date -u +%Y%m%d%H%M%S)"
+          gh release create "$TAG" v3/android/build/outputs/apk/debug/*.apk --title "PARKOUR//ZERO v3 - APK arm64" --notes "Debug APK (sideload): izinkan install dari sumber tidak dikenal, lalu buka APK. Build ${GITHUB_SHA:0:7}. Web build = artifact parkour-zero-v3-web di run ini." --target "$GITHUB_SHA"
