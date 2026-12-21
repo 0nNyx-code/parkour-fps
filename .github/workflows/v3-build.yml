@@ -93,6 +93,7 @@ jobs:
       - name: Build raylib static (android arm64) + native link check
         env:
           RAYLIB_SRC: /tmp/raylib-src
+          RAYLIB_LIB: /tmp/libraylib_android_arm64.a
         run: bash v3/tools/build_android.sh
 
       - name: Setup Gradle
