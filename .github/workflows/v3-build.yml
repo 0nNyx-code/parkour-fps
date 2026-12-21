@@ -14,7 +14,7 @@ on:
       - '.github/workflows/v3-build.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   RAYLIB_COMMIT: '0a77048'
@@ -111,3 +111,16 @@ jobs:
           name: parkour-zero-v3-apk
           path: v3/android/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish APK + web to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v3-apk-$(date -u +%Y%m%d%d%S%3)
+          (cd v3/web-dist && zip -qr "$GITHUB_WORKSPACE/pz-web.zip" .)
+          gh release create "$TAG" \
+            v3/android/build/outputs/apk/debug/*.apk \
+            pz-web.zip \
+            --title "PARKOUR//ZERO v3 ┐ APK arm64 + Web" \
+            --notes "APK debug (sideload): izinkkan install dari sumber tidak dikenal, lalu buka APK. Web: extract pz-web.zip lalu serve statik. Build: ${GITHUB_SHA:0:7}." \
+            --target "$GITHUB_SHA"
